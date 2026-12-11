@@ -3,7 +3,7 @@
 
 import * as T from './timer.js';
 import * as A from './art.js';
-import { defaultSettings, getBrowserStorage, loadSettings, sanitizeSettings, saveSettings } from './storage.js';
+import { STORAGE_KEY, defaultSettings, getBrowserStorage, loadSettings, sanitizeSettings, saveSettings } from './storage.js';
 
 const $ = (id) => document.getElementById(id);
 const el = {
@@ -12,7 +12,8 @@ const el = {
   clock: $('clock'), clockSub: $('clockSub'), pills: $('pills'), bar: $('bar'), barFill: $('barFill'),
   barBonus: $('barBonus'), barSun: $('barSun'), tickLeft: $('tickLeft'), tickRight: $('tickRight'),
   back: $('btnBack'), pause: $('btnPause'), go: $('btnGo'),
-  goldStars: $('goldStars'), savedPill: $('savedPill'), again: $('btnAgain'),
+  goldStars: $('goldStars'), savedPill: $('savedPill'), rewardAvail: $('rewardAvail'),
+  again: $('btnAgain'), cont: $('btnContinue'), byeAgain: $('btnByeAgain'),
   overlay: $('overlay'), scrim: $('scrim'), sheet: $('sheet'), close: $('btnClose'),
   tabTarget: $('tabTarget'), tabTotal: $('tabTotal'), targetBlock: $('targetBlock'),
   targetTime: $('targetTime'), targetMinus: $('targetMinus'), targetPlus: $('targetPlus'),
@@ -20,7 +21,17 @@ const el = {
 };
 
 const storage = getBrowserStorage();
-let settings = storage ? loadSettings(storage) : defaultSettings();
+let settings = bootSettings();
+
+/** Load settings and, when an older save is migrated, write the new schema back. */
+function bootSettings() {
+  if (!storage) return defaultSettings();
+  let raw = null;
+  try { raw = storage.getItem(STORAGE_KEY); } catch { raw = null; }
+  const next = raw == null ? defaultSettings() : loadSettings(storage);
+  if (raw != null && raw !== JSON.stringify(sanitizeSettings(next))) saveSettings(storage, next);
+  return next;
+}
 let session = null;
 let lastCompleteAt = 0;
 const COMPLETE_GUARD_MS = 400; // ignore accidental double taps from small fingers
@@ -34,6 +45,7 @@ el.targetMinus.innerHTML = `${A.icon('minus', 18)}5`;
 el.targetPlus.innerHTML = `${A.icon('plus', 18)}5`;
 el.apply.innerHTML = `${A.icon('check', 24, 3.4)}Zastosuj i start`;
 el.again.innerHTML = `${A.icon('again', 22, 2.4)}Zacznij od nowa`;
+el.byeAgain.innerHTML = `${A.icon('again', 22, 2.4)}Zacznij od nowa`;
 el.barSun.innerHTML = A.sunMarker(44);
 
 // Scenes: one stacked layer per step + the reward, cross-faded via .on
@@ -129,8 +141,22 @@ function complete() {
   lastCompleteAt = now;
   const before = session;
   session = T.completeStep(session, now);
-  if (session !== before) chime(T.isDone(session) ? REWARD_CHIME : STEP_CHIME);
+  if (session !== before) chime(session.status === 'reward' ? REWARD_CHIME : STEP_CHIME);
   render();
+}
+
+function startLastStep() {
+  if (!session || session.status !== 'reward') return;
+  session = T.continueFromReward(session, Date.now());
+  chime(STEP_CHIME);
+  render();
+  requestAnimationFrame(() => el.go.focus({ preventScroll: true }));
+}
+
+function restart() {
+  newSession(false);
+  render();
+  el.pause.focus({ preventScroll: true });
 }
 
 function goBack() {
@@ -150,6 +176,7 @@ function onStation(i) {
   const now = Date.now();
   const action = T.stationAction(session, i);
   if (action === 'complete') return complete();
+  if (action === 'continue') return startLastStep();
   if (action === 'back') {
     session = T.tapStation(session, i, now);
     render();
@@ -196,7 +223,8 @@ function renderStations(d) {
     if (st.state === 'active') b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
   });
   const n = d.stations.length;
-  const w = d.done ? 100 : (d.index / (n - 1)) * 100;
+  const pos = d.done ? n - 1 : d.reward ? n - 2 : d.index;
+  const w = d.done ? 100 : (pos / (n - 1)) * 100;
   el.railFill.style.width = `${w.toFixed(1)}%`;
 }
 
@@ -237,16 +265,25 @@ function renderPause(d) {
 }
 
 function renderReward(d) {
-  const key = `${session.order.join()}|${session.savedSeconds}`;
+  const last = d.lastDef;
+  const budget = d.leavingSeconds;
+  const key = `${session.order.join()}|${session.savedSeconds}|${budget}|${last.id}`;
   once('reward', key, () => {
-    el.goldStars.innerHTML = session.order.map((id, i) =>
+    const carried = session.order.slice(0, -1);
+    el.goldStars.innerHTML = carried.map((id) =>
       `<div class="gs" role="listitem"><span class="tw tb">${A.goldStar(64)}</span><span class="lb">${T.STEP_DEFS[id].short}</span></div>`).join('');
+    el.goldStars.setAttribute('aria-label', `Zrobione: ${carried.map((id) => T.STEP_DEFS[id].name).join(', ')}`);
     const saved = session.savedSeconds;
     const text = T.savedTimeText(saved, session.order);
-    // bold the saved time inside the sentence; the rest is plain text (safe: no user input)
+    // bold the clock inside the sentence; step names are our own constants
     const clock = T.formatClock(saved);
     const html = saved > 0 ? text.replace(clock, `<b>${clock}</b>`) : text;
     el.savedPill.innerHTML = `<span class="s">${A.icon('clock', 22, 2.4)}</span><span>${html}</span>`;
+    const budgetClock = T.formatClock(budget);
+    const budgetHtml = T.rewardBudgetText(budget, last.name).replace(budgetClock, `<b>${budgetClock}</b>`);
+    el.rewardAvail.innerHTML = `<span class="s">${A.icon(last.icon, 22, 2.2)}</span><span>${budgetHtml}</span>`;
+    el.cont.innerHTML = `<b>Czas na ${last.name} →</b><small>${budgetClock}</small>`;
+    el.cont.setAttribute('aria-label', `Czas na ${last.name}, zostało ${budgetClock}`);
   });
 }
 
@@ -258,19 +295,28 @@ function render() {
   setText(el.dayCard, day);
   const d = T.describe(session, now);
 
-  const view = d.done ? 'reward' : 'timer';
+  const view = d.reward ? 'reward' : d.done ? 'leaving' : 'timer';
   if (view !== lastView) {
     lastView = view;
     el.page.dataset.view = view;
-    if (d.done) { renderReward(d); requestAnimationFrame(() => el.again.focus({ preventScroll: true })); }
+    if (d.reward) requestAnimationFrame(() => el.cont.focus({ preventScroll: true }));
+    else if (d.done) requestAnimationFrame(() => el.byeAgain.focus({ preventScroll: true }));
   }
   for (const [id, node] of Object.entries(sceneEls)) {
-    const on = d.done ? id === 'reward' : id === d.def.id;
+    const on = d.reward ? id === 'reward' : id === d.def.id;
     node.classList.toggle('on', on);
     node.setAttribute('aria-hidden', on ? 'false' : 'true');
   }
-  renderStations(d);
-  if (d.done) { document.title = 'Brawo! · Poranny stoper'; return; }
+  if (!d.done) renderStations(d);
+  if (d.reward) {
+    renderReward(d);
+    document.title = 'Brawo! · Poranny stoper';
+    return;
+  }
+  if (d.done) {
+    document.title = 'Wychodzimy! · Poranny stoper';
+    return;
+  }
 
   setText(el.eyebrow, `Krok ${d.stepNumber} z ${d.stepCount}`);
   setText(el.title, d.def.name);
@@ -447,11 +493,9 @@ el.stations.addEventListener('click', (e) => {
 el.go.addEventListener('click', complete);
 el.back.addEventListener('click', goBack);
 el.pause.addEventListener('click', togglePause);
-el.again.addEventListener('click', () => {
-  newSession(false);
-  render();
-  el.pause.focus({ preventScroll: true });
-});
+el.cont.addEventListener('click', startLastStep);
+el.again.addEventListener('click', restart);
+el.byeAgain.addEventListener('click', restart);
 
 // -------------------------------------------------------------------- start --
 
