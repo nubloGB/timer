@@ -1,0 +1,11 @@
+{
+  "name": "poranny-stoper-dla-dzieci",
+  "version": "1.0.0",
+  "description": "Poranny stoper dla dzieci - static one-page morning timer (no build step, no runtime dependencies)",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/timer.test.mjs",
+    "serve": "python3 -m http.server 8080"
+  }
+}
