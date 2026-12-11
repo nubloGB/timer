@@ -18,7 +18,16 @@ import {
 } from './timer.js';
 
 export const STORAGE_KEY = 'poranny-stoper:settings';
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
+
+/**
+ * Default order shipped in schema 1. `dressing` is the legacy id of `dress`
+ * and is aliased before this comparison, so both spellings match.
+ * Only schemas older than 2 are rewritten to DEFAULT_ORDER; a parent who
+ * later chooses this order on purpose keeps it.
+ */
+export const PREVIOUS_DEFAULT_ORDER = ['breakfast', 'teeth', 'dress', 'jacket'];
+const ORDER_MIGRATION_VERSION = 2;
 
 /**
  * @typedef {Object} Settings
@@ -49,26 +58,42 @@ export function defaultSettings() {
 
 const isInt = (v) => typeof v === 'number' && Number.isInteger(v);
 
+/** Legacy step id from schema 1. */
+const aliasStepId = (id) => (id === 'dressing' ? 'dress' : id);
+
+const sameOrder = (a, b) => Array.isArray(a) && a.length === b.length && a.every((id, i) => id === b[i]);
+
 /**
  * Validate an arbitrary parsed value and return clean settings. Every field is
  * checked on its own and falls back to its default, so one bad field never
  * throws away the rest. Never throws.
+ *
+ * Schema 1 stored the step "Ubieranie się" as `dressing` and shipped the order
+ * breakfast → teeth → dress → jacket. Those saves are migrated in place:
+ * the id is renamed, and an untouched previous default order becomes the new
+ * default. Custom orders, durations, mode and target time are kept.
  * @returns {Settings}
  */
 export function sanitizeSettings(raw) {
   const def = defaultSettings();
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return def;
 
-  const order =
-    Array.isArray(raw.order) &&
-    raw.order.length === DEFAULT_ORDER.length &&
-    DEFAULT_ORDER.every((id) => raw.order.includes(id))
-      ? raw.order.slice()
-      : def.order;
+  const storedVersion = isInt(raw.v) ? raw.v : 0;
+  let order = Array.isArray(raw.order) ? raw.order.map(aliasStepId) : null;
+  if (storedVersion < ORDER_MIGRATION_VERSION && sameOrder(order, PREVIOUS_DEFAULT_ORDER)) {
+    order = DEFAULT_ORDER.slice();
+  }
+  if (
+    Array.isArray(order) &&
+    order.length === DEFAULT_ORDER.length &&
+    DEFAULT_ORDER.every((id) => order.includes(id))
+  ) order = order.slice();
+  else order = def.order.slice();
 
+  const src = raw.minutes && typeof raw.minutes === 'object' ? raw.minutes : {};
   const minutes = {};
   for (const id of DEFAULT_ORDER) {
-    const v = raw.minutes && typeof raw.minutes === 'object' ? raw.minutes[id] : undefined;
+    const v = src[id] != null ? src[id] : (id === 'dress' ? src.dressing : undefined);
     minutes[id] = isInt(v) && v >= MIN_STEP_MIN && v <= MAX_STEP_MIN ? v : def.minutes[id];
   }
 

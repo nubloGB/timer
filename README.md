@@ -16,4 +16,8 @@ tools/screenshots.py   renders screenshots/ ; tools/extract_art.py regenerates j
 
 Run locally: `python3 -m http.server 8080` and open http://localhost:8080.
 
-Saved-time rule (see header of `js/timer.js`): unused seconds of steps before the last carry into the next step as bonus; the pool is the latest carry (not a sum), so nothing is counted twice. The last step earns nothing; the reward shows the time saved before it.
+Default step order: Ubieranie się → Śniadanie → Mycie zębów → Kurtka i czapka.
+
+Saved-time rule (see header of `js/timer.js`): unused seconds of each step carry into the next as bonus. The pool is the latest carry (not a sum), so nothing is counted twice. Finishing the third step opens the celebration: how much time was saved on the first three steps, and how much is now available for step 4 (its base duration plus that bonus). Step 4 only counts down until "Wychodzimy!". Finishing it shows a calm goodbye — the celebration is not repeated.
+
+Settings schema v2 renames the legacy step id `dressing` to `dress` and, when the saved order is still the previous default (`breakfast`, `teeth`, `dress`, `jacket`), switches it to the new default. Custom orders, durations, and the target time are kept.

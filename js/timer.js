@@ -18,8 +18,8 @@
 // ---------------------------------------------------------------------------
 // ROLLOVER / "SAVED TIME" RULE (no double counting)
 // ---------------------------------------------------------------------------
-// Steps are indexed by POSITION in the current order (0..n-1); the last
-// position is the "last step" (by default "Kurtka i czapka").
+// Steps are indexed by POSITION in the current order (0..n-1). The last
+// position is the leaving step (by default "Kurtka i czapka").
 //
 // Every position i has
 //   base[i]    : its configured duration in seconds (from settings)
@@ -46,18 +46,23 @@
 // time. When a step goes overtime it stays at 00:00, carries 0 and "resets"
 // the pool - overtime is never a debt on the following steps.
 //
-// The LAST step only counts down. It earns nothing: when it is finished the
-// reward screen shows  saved = bonusIn[last] = pool after the last carrying
-// step, i.e. the time saved on the steps BEFORE it.
+// Finishing the step BEFORE the last (index n-2, the 3rd of 4) does not start
+// the last step. Status becomes 'reward': the celebration shows
+// savedSeconds = remaining of that step (the pool saved on the first three
+// positions) and leavingSeconds = base[last] + that pool. continueFromReward()
+// then starts the last step. The last step only counts down — it earns nothing.
+// Finishing it sets status 'done', the calm "we're leaving" state.
+// savedSeconds stays the pool from before the last step; leftover time on the
+// last step is not added, and the celebration is not shown again.
 
 export const STEP_DEFS = {
   breakfast: { id: 'breakfast', name: 'Śniadanie', short: 'Śniadanie', icon: 'mug', weight: 10 },
   teeth: { id: 'teeth', name: 'Mycie zębów', short: 'Zęby', icon: 'brush', weight: 3 },
-  dressing: { id: 'dressing', name: 'Ubieranie się', short: 'Ubieranie', icon: 'shirt', weight: 7 },
+  dress: { id: 'dress', name: 'Ubieranie się', short: 'Ubieranie', icon: 'shirt', weight: 7 },
   jacket: { id: 'jacket', name: 'Kurtka i czapka', short: 'Kurtka', icon: 'hat', weight: 5 },
 };
 
-export const DEFAULT_ORDER = ['breakfast', 'teeth', 'dressing', 'jacket'];
+export const DEFAULT_ORDER = ['dress', 'breakfast', 'teeth', 'jacket'];
 export const MIN_STEP_MIN = 1;
 export const MAX_STEP_MIN = 60;
 export const MIN_TOTAL_MIN = DEFAULT_ORDER.length * MIN_STEP_MIN; // 4
@@ -105,9 +110,9 @@ export function dayName(date) {
 
 /**
  * Step names in the locative case ("na ..."), used by the reward pill.
- * "na jedzeniu, zębach i ubieraniu".
+ * "na ubieraniu, jedzeniu i zębach".
  */
-export const STEP_LOCATIVE = { breakfast: 'jedzeniu', teeth: 'zębach', dressing: 'ubieraniu', jacket: 'kurtce' };
+export const STEP_LOCATIVE = { breakfast: 'jedzeniu', teeth: 'zębach', dress: 'ubieraniu', jacket: 'kurtce' };
 
 /** Join Polish list items: "A", "A i B", "A, B i C". */
 export function joinPolish(items) {
@@ -118,13 +123,23 @@ export function joinPolish(items) {
 /**
  * Text of the yellow reward pill.
  * Names the steps BEFORE the last one, in the current order, e.g.
- * "Zaoszczędziliście 13:49 na jedzeniu, zębach i ubieraniu!" - or, with nothing
+ * "Zaoszczędziliście 13:49 na ubieraniu, jedzeniu i zębach!" - or, with nothing
  * saved, the unchanged "Wszystko gotowe na czas — super poranek!".
  */
 export function savedTimeText(savedSeconds, order = DEFAULT_ORDER) {
   if (!(savedSeconds > 0)) return 'Wszystko gotowe na czas — super poranek!';
   const names = order.slice(0, -1).map((id) => STEP_LOCATIVE[id]);
   return `Zaoszczędziliście ${formatClock(savedSeconds)} na ${joinPolish(names)}!`;
+}
+
+/**
+ * Line under the celebration: total time now available for the last step
+ * (its base duration plus every bonus second carried from the first three).
+ * The step name is quoted so it stays a label in any order.
+ * `Na „Kurtka i czapka” zostało 12:05`
+ */
+export function rewardBudgetText(totalSeconds, stepName) {
+  return `Na „${stepName}” zostało ${formatClock(totalSeconds)}`;
 }
 
 /** Minutes -> "HH:MM". */
@@ -281,9 +296,12 @@ export function applyTarget(draft, targetTime, nowSec) {
  * @property {number}   index           active position
  * @property {number}   elapsedMs       accumulated running time of the active step
  * @property {number|null} runningSince epoch ms of last resume, null if paused
- * @property {'active'|'done'} status
+ * @property {'active'|'reward'|'done'} status
+ *   active: a step is running or paused
+ *   reward: celebration after the step before last; the last step is armed but not started
+ *   done:   calm leaving state after the last step
  * @property {{elapsedMs:number, carried:number}[]} history  completed positions
- * @property {number} savedSeconds      final saved time (only meaningful when done)
+ * @property {number} savedSeconds      pool saved on the steps before the last
  */
 
 /**
@@ -358,18 +376,21 @@ export const togglePause = (s, now) => (isRunning(s) ? pause(s, now) : resume(s,
 
 /**
  * Finish the active step.
- * - Steps before the last: the unused whole seconds become `bonusIn` of the
- *   next step (see the rollover rule at the top of this file).
- * - Last step: nothing is earned; the session becomes 'done' and
- *   `savedSeconds` = time saved on the steps before it.
- * The next step starts running immediately.
+ * - Steps before the last-but-one: unused whole seconds become `bonusIn` of
+ *   the next step, which starts running immediately.
+ * - The step before the last (3rd of 4): same carry, but status becomes
+ *   'reward' and the last step does NOT start until continueFromReward().
+ *   savedSeconds is that carry (time saved on the first three positions).
+ * - Last step: nothing is earned. Status becomes 'done' (leaving).
+ *   savedSeconds stays the pool already stored on the way in.
  */
 export function completeStep(s, now) {
-  if (s.status === 'done') return s;
+  if (s.status !== 'active') return s;
   const remaining = remainingSecondsAt(s, now);
-  const done = { elapsedMs: elapsedMsAt(s, now), carried: isLastIndex(s) ? 0 : remaining };
+  const last = isLastIndex(s);
+  const done = { elapsedMs: elapsedMsAt(s, now), carried: last ? 0 : remaining };
   const history = [...s.history, done];
-  if (isLastIndex(s)) {
+  if (last) {
     return {
       ...s,
       status: 'done',
@@ -381,7 +402,28 @@ export function completeStep(s, now) {
   }
   const bonusIn = s.bonusIn.slice();
   bonusIn[s.index + 1] = remaining;
-  return { ...s, bonusIn, history, index: s.index + 1, elapsedMs: 0, runningSince: now };
+  const nextIndex = s.index + 1;
+  const enteringReward = nextIndex === s.order.length - 1;
+  return {
+    ...s,
+    bonusIn,
+    history,
+    index: nextIndex,
+    elapsedMs: 0,
+    runningSince: enteringReward ? null : now,
+    status: enteringReward ? 'reward' : 'active',
+    savedSeconds: enteringReward ? remaining : 0,
+  };
+}
+
+/**
+ * Leave the celebration and start the last step. Its carried bonus is already
+ * in bonusIn; the clock starts now and does not include time spent on the
+ * reward screen.
+ */
+export function continueFromReward(s, now) {
+  if (s.status !== 'reward') return s;
+  return { ...s, status: 'active', elapsedMs: 0, runningSince: now };
 }
 
 /**
@@ -393,32 +435,46 @@ export function goBack(s, now) {
   if (s.status === 'done' || s.index === 0) return s;
   const history = s.history.slice();
   const prev = history.pop();
+  if (!prev) return s;
   const bonusIn = s.bonusIn.slice();
   bonusIn[s.index] = 0;
-  return { ...s, bonusIn, history, index: s.index - 1, elapsedMs: prev.elapsedMs, runningSince: now };
+  return {
+    ...s,
+    status: 'active',
+    bonusIn,
+    history,
+    index: s.index - 1,
+    elapsedMs: prev.elapsedMs,
+    runningSince: now,
+    savedSeconds: 0,
+  };
 }
 
-/** Go back until `target` is the active position. */
+/** Go back until `target` is the active position. Works from the reward screen too. */
 export function goBackTo(s, target, now) {
   let cur = s;
-  while (cur.index > target && cur.status === 'active') cur = goBack(cur, now);
+  while (cur.index > target && cur.status !== 'done') cur = goBack(cur, now);
   return cur;
 }
 
 /** Visual state of station i: 'done' | 'active' | 'next'. */
 export function stationState(s, i) {
-  if (s.status === 'done' || i < s.index) return 'done';
+  if (s.status === 'done') return 'done';
+  if (s.status === 'reward') return i < s.order.length - 1 ? 'done' : 'next';
+  if (i < s.index) return 'done';
   return i === s.index ? 'active' : 'next';
 }
 
 /**
  * What a tap on station i does:
+ *  - reward screen: the last station continues into step 4; any earlier one goes back
  *  - the active or the next station -> 'complete' (finish the current step)
  *  - an earlier station              -> 'back'
  *  - anything further ahead          -> 'none' (can't skip steps)
  */
 export function stationAction(s, i) {
   if (s.status === 'done') return 'none';
+  if (s.status === 'reward') return i === s.order.length - 1 ? 'continue' : 'back';
   if (i === s.index || i === s.index + 1) return 'complete';
   if (i < s.index) return 'back';
   return 'none';
@@ -428,6 +484,7 @@ export function stationAction(s, i) {
 export function tapStation(s, i, now) {
   const action = stationAction(s, i);
   if (action === 'complete') return completeStep(s, now);
+  if (action === 'continue') return continueFromReward(s, now);
   if (action === 'back') return goBackTo(s, i, now);
   return s;
 }
@@ -450,20 +507,25 @@ export function netSavedSeconds(baseSeconds, elapsedSeconds) {
  */
 export function describe(s, now) {
   const n = s.order.length;
+  const reward = s.status === 'reward';
   const done = s.status === 'done';
-  const i = done ? n - 1 : s.index;
+  const i = done || reward ? n - 1 : s.index;
   const def = STEP_DEFS[s.order[i]];
   const last = isLastIndex(s, i);
+  const onLastStep = s.status === 'active' && last;
   const remaining = remainingSecondsAt(s, now);
-  const nextDef = !last ? STEP_DEFS[s.order[i + 1]] : null;
+  const nextDef = last ? null : STEP_DEFS[s.order[i + 1]];
   const bonusIn = s.bonusIn[i];
+  const lastId = s.order[n - 1];
   return {
     done,
+    reward,
+    phase: done ? 'leaving' : reward ? 'reward' : 'step',
     index: i,
     stepNumber: i + 1,
     stepCount: n,
     def,
-    isLast: last,
+    isLast: onLastStep,
     ready: isReady(s),
     running: isRunning(s),
     overtime: isOvertime(s, now),
@@ -475,11 +537,14 @@ export function describe(s, now) {
     fraction: progressFraction(s, now),
     bonusFraction: bonusFraction(s),
     elapsedSeconds: Math.floor(elapsedMsAt(s, now) / 1000),
-    // Only steps before the last carry the rest on - the last step earns nothing.
+    // Only a running non-last step carries the rest on. The reward screen and
+    // the last step earn nothing further.
     carryOn: last ? 0 : remaining,
     nextStepNumber: last ? null : i + 2,
     nextDef,
-    savedSeconds: done ? s.savedSeconds : s.bonusIn[i],
+    savedSeconds: reward || done ? s.savedSeconds : s.bonusIn[i],
+    leavingSeconds: s.base[n - 1] + s.bonusIn[n - 1],
+    lastDef: STEP_DEFS[lastId],
     stations: s.order.map((id, k) => ({ id, def: STEP_DEFS[id], state: stationState(s, k), action: stationAction(s, k) })),
   };
 }

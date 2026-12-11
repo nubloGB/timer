@@ -108,14 +108,35 @@ button:focus-visible { outline: 3px solid #1D5AA6; outline-offset: 2px; }
     grid-template-areas: "card route" "card info" "card ctl";
   }
 }
-.page[data-view="reward"] { grid-template-rows: minmax(8rem, 1fr) auto; grid-template-areas: "card" "reward"; }
-@media (min-aspect-ratio: 1/1) {
-  .page[data-view="reward"] { grid-template-rows: minmax(0, 1fr); grid-template-areas: "card reward"; }
+/* Reward keeps the station header so the four pills stay clickable.
+   Leaving is a calm card + farewell, with no second celebration. */
+.page[data-view="reward"] {
+  grid-template-rows: auto minmax(5.5rem, 1fr) auto;
+  grid-template-areas: "route" "card" "reward";
 }
-.page[data-view="timer"] .reward { display: none; }
-.page[data-view="reward"] .route,
+.page[data-view="leaving"] {
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-areas: "card" "bye";
+}
+@media (min-aspect-ratio: 1/1) {
+  .page[data-view="reward"] {
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas: "card route" "card reward";
+  }
+  .page[data-view="leaving"] {
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-areas: "card bye";
+  }
+}
+.page[data-view="timer"] .reward,
+.page[data-view="timer"] .bye,
+.page[data-view="reward"] .bye,
+.page[data-view="leaving"] .reward { display: none; }
 .page[data-view="reward"] .info,
-.page[data-view="reward"] .ctl { display: none; }
+.page[data-view="reward"] .ctl,
+.page[data-view="leaving"] .route,
+.page[data-view="leaving"] .info,
+.page[data-view="leaving"] .ctl { display: none; }
 
 /* ---- illustration card -------------------------------------------------- */
 .card {
@@ -222,28 +243,69 @@ h1, .h1 { font-family: var(--font-head); font-weight: 700; font-size: 1.8rem; li
 .btn.go.fin:active { box-shadow: 0 .25rem 0 -2px #1A4639; }
 .btn.sec:active { transform: scale(.97); }
 
-/* ---- reward screen (L5 / P5) --------------------------------------------- */
-.reward { grid-area: reward; display: flex; flex-direction: column; justify-content: center; gap: .75rem; min-width: 0; animation: fadein .5s ease; }
+/* ---- reward screen (after the first three steps) ------------------------ */
+.reward, .bye {
+  grid-area: reward; display: flex; flex-direction: column; justify-content: center;
+  gap: .45rem; min-width: 0; min-height: 0; animation: fadein .5s ease;
+}
+.bye { grid-area: bye; gap: .75rem; }
 .eyb2 { font-weight: 800; font-size: .8125rem; color: var(--coral-dark); letter-spacing: .06em; text-transform: uppercase; }
-.reward .h1 { font-size: 2.1rem; }
+.reward .h1, .bye .h1 { font-size: 1.7rem; }
 .gl { position: relative; display: flex; justify-content: space-between; }
-.gl::before { content: ""; position: absolute; left: 12.5%; right: 12.5%; top: 1.875rem; height: .5rem; border-radius: .25rem;
+.gl::before { content: ""; position: absolute; left: 16.67%; right: 16.67%; top: 1.5rem; height: .5rem; border-radius: .25rem;
   background: repeating-linear-gradient(90deg, #FFC93C 0 .875rem, #F0A92A .875rem 1.125rem); }
-.gs { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: .25rem; font-weight: 800; font-size: .8125rem; color: var(--ink); }
+.gs { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: .15rem; font-weight: 800; font-size: .8125rem; color: var(--ink); }
 .gs .tw { display: block; animation: glint 3s ease-in-out infinite; }
 .gs:nth-child(2n) .tw { animation-delay: -1.5s; }
 /* gentler than the mockup's twinkle: the stars must always read as 'earned' */
 @keyframes glint { 0%,100% { transform: scale(1) } 50% { transform: scale(.93) } }
-.gs svg { width: 4rem; height: 4rem; }
+.gs svg { width: 3.25rem; height: 3.25rem; }
 .gs .lb { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sum { display: flex; align-items: center; gap: .625rem; background: #FFE08A; color: #3A2A00; border-radius: 1.25rem; padding: .625rem 1rem .625rem .625rem; font-weight: 800; font-size: 1rem; line-height: 1.2; }
-.sum .s { flex: none; width: 2.25rem; height: 2.25rem; border-radius: 50%; background: #fff; display: grid; place-items: center; color: #B77A00; }
-.sum b { font-size: 1.1875rem; font-variant-numeric: tabular-nums; }
-.again { height: max(48px, 3.5rem); border-radius: 1.25rem; background: #fff; border: 2px solid var(--line); color: var(--ink); font-weight: 800; font-size: 1rem; display: flex; align-items: center; justify-content: center; gap: .5rem; }
-@media (min-aspect-ratio: 1/1) { .reward .h1 { font-size: 1.9rem; } }
+.sum, .avail {
+  display: flex; align-items: center; gap: .5rem; border-radius: 1.15rem;
+  padding: .45rem .8rem .45rem .45rem; font-weight: 800; font-size: .95rem; line-height: 1.2;
+}
+.sum { background: #FFE08A; color: #3A2A00; }
+.avail { background: #fff; color: var(--ink); border: 2px solid var(--line); }
+.sum .s, .avail .s { flex: none; width: 2rem; height: 2rem; border-radius: 50%; background: #fff; display: grid; place-items: center; color: #B77A00; }
+.avail .s { background: #E7F4EC; color: #1F6240; }
+.sum > span:last-child, .avail > span:last-child { min-width: 0; }
+.sum b, .avail b { font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.reward-actions { display: flex; flex-direction: column; gap: .4rem; }
+.reward .btn.go { min-height: max(48px, 3.35rem); height: auto; padding: .35rem .7rem; }
+.reward .btn.go b { font-size: 1.05rem; text-align: center; white-space: nowrap; justify-content: center; }
+.reward .btn.go small { font-variant-numeric: tabular-nums; }
+.again { min-height: max(48px, 3.15rem); height: auto; border-radius: 1.25rem; background: #fff; border: 2px solid var(--line); color: var(--ink); font-weight: 800; font-size: 1rem; display: flex; align-items: center; justify-content: center; gap: .5rem; padding: 0 .75rem; }
+.reward-actions .again, .bye .again { width: 100%; }
+@media (min-aspect-ratio: 1/1) {
+  .reward .h1, .bye .h1 { font-size: 1.55rem; }
+  .reward-actions { flex-direction: row; align-items: stretch; }
+  .reward-actions .again { width: auto; flex: 0 0 auto; }
+  .reward-actions .btn.go { flex: 1; min-width: 0; }
+}
 @media (max-aspect-ratio: 1/1) {
-  .reward .h1 { text-align: center; }
+  .reward .h1, .bye .h1 { text-align: center; }
   .eyb2 { text-align: center; }
+  .bye { align-items: stretch; padding-bottom: .15rem; }
+}
+/* Phone landscape is short: keep the celebration on one screen with no scroll. */
+@media (min-aspect-ratio: 1/1) and (max-height: 430px) {
+  .page[data-view="reward"] .st { height: auto; padding-bottom: .05rem; }
+  .page[data-view="reward"] .st .dot { width: 48px; height: 48px; margin-top: 0; }
+  .page[data-view="reward"] .rail { top: 22px; }
+  .reward { gap: .25rem; justify-content: flex-start; }
+  .reward .h1 { font-size: 1.25rem; }
+  .eyb2 { font-size: .7rem; }
+  .gs svg { width: 2.15rem; height: 2.15rem; }
+  .gl::before { top: .85rem; height: .35rem; }
+  .gs { font-size: .72rem; gap: 0; }
+  .sum, .avail { padding: .25rem .5rem .25rem .25rem; font-size: .78rem; gap: .35rem; }
+  .sum .s, .avail .s { width: 1.6rem; height: 1.6rem; }
+  .sum .s .ic, .avail .s .ic { width: 14px; height: 14px; }
+  .reward .btn.go, .reward-actions .again, .bye .again { min-height: 48px; }
+  .reward .btn.go b { font-size: .9rem; }
+  .bye { gap: .5rem; }
+  .bye .h1 { font-size: 1.45rem; }
 }
 
 /* ---- settings sheet (S1) --------------------------------------------------- */
@@ -314,5 +376,6 @@ h1, .h1 { font-family: var(--font-head); font-weight: 700; font-size: 1.8rem; li
   .route .day-bar { display: inline-flex; grid-area: day; justify-self: start; }
   .route .rt { grid-area: rt; }
   .route .gear { grid-area: gear; margin-top: 0; }
-  .page[data-view="timer"] .day-card { display: none; }
+  .page[data-view="timer"] .day-card,
+  .page[data-view="reward"] .day-card { display: none; }
 }

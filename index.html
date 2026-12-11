@@ -34,7 +34,7 @@
       <div class="head">
         <div class="ht">
           <div class="eyb" id="stepEyebrow">Krok 1 z 4</div>
-          <h1 id="stepTitle">Śniadanie</h1>
+          <h1 id="stepTitle">Ubieranie się</h1>
         </div>
         <div class="tl">
           <div class="big" id="clock" role="timer">00:00</div>
@@ -58,12 +58,22 @@
       <button class="btn go" id="btnGo" type="button"></button>
     </footer>
 
-    <section class="reward" id="reward" aria-label="Nagroda">
+    <section class="reward" id="reward" aria-label="Nagroda po trzech krokach">
       <div class="eyb2">Gratulacje od misia</div>
-      <h2 class="h1">Brawo! Możemy wychodzić!</h2>
-      <div class="gl" id="goldStars" role="list" aria-label="Wszystkie cztery kroki zrobione"></div>
+      <h2 class="h1" id="rewardTitle">Brawo! Trzy kroki zrobione!</h2>
+      <div class="gl" id="goldStars" role="list" aria-label="Pierwsze trzy kroki zrobione"></div>
       <div class="sum" id="savedPill" role="status"></div>
-      <button class="again" id="btnAgain" type="button"></button>
+      <div class="avail" id="rewardAvail" role="status"></div>
+      <div class="reward-actions">
+        <button class="btn go cont" id="btnContinue" type="button"></button>
+        <button class="again" id="btnAgain" type="button"></button>
+      </div>
+    </section>
+
+    <section class="bye" id="bye" aria-label="Wychodzimy">
+      <div class="eyb2">Już czas</div>
+      <h2 class="h1" id="byeTitle">Wychodzimy! Miłego dnia!</h2>
+      <button class="again" id="btnByeAgain" type="button"></button>
     </section>
   </main>
 
