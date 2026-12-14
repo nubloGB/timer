@@ -18,16 +18,22 @@ import {
 } from './timer.js';
 
 export const STORAGE_KEY = 'poranny-stoper:settings';
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 /**
  * Default order shipped in schema 1. `dressing` is the legacy id of `dress`
  * and is aliased before this comparison, so both spellings match.
- * Only schemas older than 2 are rewritten to DEFAULT_ORDER; a parent who
- * later chooses this order on purpose keeps it.
+ * Only schemas older than 2 are rewritten to the schema-2 default; a parent who
+ * later chooses that order on purpose keeps it. Schema 3 then inserts `tidy`
+ * in front of the last step (see LEGACY_STEP_IDS).
  */
 export const PREVIOUS_DEFAULT_ORDER = ['breakfast', 'teeth', 'dress', 'jacket'];
+/** The four steps stored before `tidy` existed. */
+export const LEGACY_STEP_IDS = ['breakfast', 'teeth', 'dress', 'jacket'];
+/** Order that schema 2 shipped as the default, before tidy was inserted. */
+export const SCHEMA2_DEFAULT_ORDER = ['dress', 'breakfast', 'teeth', 'jacket'];
 const ORDER_MIGRATION_VERSION = 2;
+const TIDY_MIGRATION_VERSION = 3;
 
 /**
  * @typedef {Object} Settings
@@ -64,14 +70,32 @@ const aliasStepId = (id) => (id === 'dressing' ? 'dress' : id);
 const sameOrder = (a, b) => Array.isArray(a) && a.length === b.length && a.every((id, i) => id === b[i]);
 
 /**
+ * A 4-step save gains `tidy` immediately before the leaving step, so a custom
+ * order and the step that ends the morning both stay put.
+ */
+export function insertTidyBeforeLast(order) {
+  if (!Array.isArray(order)) return null;
+  const ids = order.map(aliasStepId);
+  if (ids.includes('tidy')) return ids;
+  const unique = new Set(ids);
+  if (ids.length !== 4 || unique.size !== 4 || !LEGACY_STEP_IDS.every((id) => unique.has(id))) return ids;
+  const next = ids.slice();
+  next.splice(next.length - 1, 0, 'tidy');
+  return next;
+}
+
+/**
  * Validate an arbitrary parsed value and return clean settings. Every field is
  * checked on its own and falls back to its default, so one bad field never
  * throws away the rest. Never throws.
  *
  * Schema 1 stored the step "Ubieranie się" as `dressing` and shipped the order
  * breakfast → teeth → dress → jacket. Those saves are migrated in place:
- * the id is renamed, and an untouched previous default order becomes the new
- * default. Custom orders, durations, mode and target time are kept.
+ * the id is renamed, and an untouched previous default order becomes the
+ * schema-2 default (dress → breakfast → teeth → jacket).
+ * Schema 2 (and anything older) then gains the `tidy` step in front of the
+ * last step. Custom orders, durations, mode and target time are kept; `tidy`
+ * gets its default duration when the save has none.
  * @returns {Settings}
  */
 export function sanitizeSettings(raw) {
@@ -81,8 +105,9 @@ export function sanitizeSettings(raw) {
   const storedVersion = isInt(raw.v) ? raw.v : 0;
   let order = Array.isArray(raw.order) ? raw.order.map(aliasStepId) : null;
   if (storedVersion < ORDER_MIGRATION_VERSION && sameOrder(order, PREVIOUS_DEFAULT_ORDER)) {
-    order = DEFAULT_ORDER.slice();
+    order = SCHEMA2_DEFAULT_ORDER.slice();
   }
+  if (storedVersion < TIDY_MIGRATION_VERSION) order = insertTidyBeforeLast(order);
   if (
     Array.isArray(order) &&
     order.length === DEFAULT_ORDER.length &&

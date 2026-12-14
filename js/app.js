@@ -7,17 +7,22 @@ import { STORAGE_KEY, defaultSettings, getBrowserStorage, loadSettings, sanitize
 
 const $ = (id) => document.getElementById(id);
 const el = {
-  page: $('page'), card: $('card'), stations: $('stations'), railFill: $('railFill'),
-  gear: $('openSettings'), dayBar: $('dayBar'), dayCard: $('dayCard'), eyebrow: $('stepEyebrow'), title: $('stepTitle'),
+  page: $('page'), card: $('card'), stations: $('stations'), rail: document.querySelector('.rail'), railFill: $('railFill'),
+  gear: $('openSettings'),
+  dayNameBar: $('dayNameBar'), dayNameCard: $('dayNameCard'), dayClockBar: $('dayClockBar'), dayClockCard: $('dayClockCard'),
+  eyebrow: $('stepEyebrow'), title: $('stepTitle'),
   clock: $('clock'), clockSub: $('clockSub'), pills: $('pills'), bar: $('bar'), barFill: $('barFill'),
   barBonus: $('barBonus'), barSun: $('barSun'), tickLeft: $('tickLeft'), tickRight: $('tickRight'),
   back: $('btnBack'), pause: $('btnPause'), go: $('btnGo'),
-  goldStars: $('goldStars'), savedPill: $('savedPill'), rewardAvail: $('rewardAvail'),
-  again: $('btnAgain'), cont: $('btnContinue'), byeAgain: $('btnByeAgain'),
+  rewardTitle: $('rewardTitle'), goldStars: $('goldStars'), rewardTimes: $('rewardTimes'),
+  savedPill: $('savedPill'), rewardAvail: $('rewardAvail'),
+  again: $('btnAgain'), cont: $('btnContinue'), byeAgain: $('btnByeAgain'), finalTimes: $('finalTimes'),
+  confetti: $('confetti'),
   overlay: $('overlay'), scrim: $('scrim'), sheet: $('sheet'), close: $('btnClose'),
   tabTarget: $('tabTarget'), tabTotal: $('tabTotal'), targetBlock: $('targetBlock'),
   targetTime: $('targetTime'), targetMinus: $('targetMinus'), targetPlus: $('targetPlus'),
   calc: $('calc'), quick: $('quick'), stepList: $('stepList'), sumLabel: $('sumLabel'), apply: $('btnApply'),
+  lockNote: $('lockNote'),
 };
 
 const storage = getBrowserStorage();
@@ -47,10 +52,29 @@ el.apply.innerHTML = `${A.icon('check', 24, 3.4)}Zastosuj i start`;
 el.again.innerHTML = `${A.icon('again', 22, 2.4)}Zacznij od nowa`;
 el.byeAgain.innerHTML = `${A.icon('again', 22, 2.4)}Zacznij od nowa`;
 el.barSun.innerHTML = A.sunMarker(44);
+buildConfetti();
 
-// Scenes: one stacked layer per step + the reward, cross-faded via .on
+function buildConfetti() {
+  const colors = ['#E9775A', '#F2B544', '#6FB7D6', '#7DBE96', '#9C7BD6', '#FFF6E9'];
+  let html = '';
+  for (let i = 0; i < 18; i++) {
+    const color = colors[i % colors.length];
+    const left = (i * 17 + 4) % 96;
+    const top = (i * 19 + 6) % 78;
+    const delay = -((i % 6) * 0.45);
+    const round = i % 3 === 2;
+    const w = round ? 8 : 11;
+    const h = round ? 8 : 6;
+    html += `<i style="left:${left}%;top:${top}%;width:${w}px;height:${h}px;background:${color};border-radius:${round ? '50%' : '2px'};animation-delay:${delay}s"></i>`;
+  }
+  el.confetti.innerHTML = html;
+}
+
+// Scenes: one stacked layer per illustration + the reward, cross-faded via .on.
+// `tidy` is one step but three scenes (tidy_bed / tidy_hair / tidy_backpack).
+const BEAR_SCENES = ['breakfast', 'teeth', 'dress', 'jacket', ...T.TIDY_SCENES];
 const sceneEls = {};
-for (const id of T.DEFAULT_ORDER) sceneEls[id] = addScene(id, A.SCENES[id]);
+for (const id of BEAR_SCENES) sceneEls[id] = addScene(id, A.SCENES[id]);
 sceneEls.reward = addScene('reward', A.REWARD_SCENE);
 
 function addScene(id, svg) {
@@ -70,7 +94,7 @@ function fitScenes() {
   if (!r.width || !r.height) return;
   const aspect = r.width / r.height;
   const { w, h: H, windowH } = A.SCENE_FULL;
-  for (const id of T.DEFAULT_ORDER) {
+  for (const id of BEAR_SCENES) {
     const y1 = Math.min(H, A.SCENE_WINDOW_Y[id] + windowH);
     const h = aspect >= w / windowH ? windowH : Math.min(H, w / aspect);
     const y0 = Math.max(0, y1 - h);
@@ -141,7 +165,7 @@ function complete() {
   lastCompleteAt = now;
   const before = session;
   session = T.completeStep(session, now);
-  if (session !== before) chime(session.status === 'reward' ? REWARD_CHIME : STEP_CHIME);
+  if (session !== before) chime(session.status === 'active' ? STEP_CHIME : REWARD_CHIME);
   render();
 }
 
@@ -207,25 +231,47 @@ function buildStations(order) {
   });
 }
 
+/** Two lines for the long tidy name; every other pill stays one line. */
+function stationLabel(def) {
+  if (def.id !== 'tidy') return def.short;
+  const cut = def.short.lastIndexOf(', ');
+  if (cut < 0) return def.short;
+  return `${def.short.slice(0, cut + 1)}<br>${def.short.slice(cut + 2)}`;
+}
+
 function renderStations(d) {
   once('order', session.order.join(), () => { buildStations(session.order); cache.stationKeys = ''; });
   d.stations.forEach((st, i) => {
     const b = stationEls[i];
-    const key = `${st.id}|${st.state}|${st.action}`;
+    const took = st.elapsedSeconds == null ? '' : T.formatShort(st.elapsedSeconds);
+    const key = `${st.id}|${st.state}|${st.action}|${took}`;
     if (b.dataset.key === key) return;
     b.dataset.key = key;
     b.className = `st ${st.state}`;
-    const inner = st.state === 'done' ? A.icon('check', 24, 3.4) : st.state === 'active' ? A.bearMini(42) : A.icon(st.def.icon, 24, 2.2);
-    const label = st.state === 'done' ? 'zrobione' : st.state === 'active' ? 'teraz' : 'następny';
-    b.innerHTML = `<span class="dot">${inner}</span><span class="lb">${st.def.short}</span>`;
-    b.setAttribute('aria-label', `${st.def.name} – ${label}`);
+    const time = st.state === 'done' && took ? `<span class="took">${took}</span>` : '';
+    const inner = st.state === 'done' ? `${A.icon('check', 16, 3.2)}${time}` : st.state === 'active' ? A.bearMini(42) : A.icon(st.def.icon, 24, 2.2);
+    const stateWord = st.state === 'done' ? `zrobione, czas ${took}` : st.state === 'active' ? 'teraz' : 'następny';
+    b.innerHTML = `<span class="dot">${inner}</span><span class="lb">${stationLabel(st.def)}</span>`;
+    b.setAttribute('aria-label', `${st.def.name} – ${stateWord}`);
     b.setAttribute('aria-disabled', st.action === 'none' ? 'true' : 'false');
     if (st.state === 'active') b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
   });
   const n = d.stations.length;
   const pos = d.done ? n - 1 : d.reward ? n - 2 : d.index;
   const w = d.done ? 100 : (pos / (n - 1)) * 100;
+  const inset = 50 / n;
+  el.rail.style.left = `${inset}%`;
+  el.rail.style.right = `${inset}%`;
   el.railFill.style.width = `${w.toFixed(1)}%`;
+}
+
+function timesListHtml(steps) {
+  const rows = steps.map((st) => {
+    const star = st.under ? `<span class="star" title="Szybciej niż plan">${A.icon('star', 12)}</span>` : '';
+    return `<li><span class="tn">${st.def.name}</span><span class="tt">${T.formatShort(st.elapsed)}<small> / ${T.formatShort(st.planned)}</small>${star}</span></li>`;
+  }).join('');
+  const total = steps.reduce((acc, st) => acc + st.elapsed, 0);
+  return `${rows}<li class="tot"><span class="tn">Razem</span><span class="tt">${T.formatShort(total)}</span></li>`;
 }
 
 function renderPills(d) {
@@ -267,12 +313,15 @@ function renderPause(d) {
 function renderReward(d) {
   const last = d.lastDef;
   const budget = d.leavingSeconds;
-  const key = `${session.order.join()}|${session.savedSeconds}|${budget}|${last.id}`;
+  const carried = d.completed;
+  const key = `${session.order.join()}|${session.savedSeconds}|${budget}|${last.id}|${carried.map((s) => s.elapsed).join()}`;
   once('reward', key, () => {
-    const carried = session.order.slice(0, -1);
-    el.goldStars.innerHTML = carried.map((id) =>
-      `<div class="gs" role="listitem"><span class="tw tb">${A.goldStar(64)}</span><span class="lb">${T.STEP_DEFS[id].short}</span></div>`).join('');
-    el.goldStars.setAttribute('aria-label', `Zrobione: ${carried.map((id) => T.STEP_DEFS[id].name).join(', ')}`);
+    setText(el.rewardTitle, T.rewardTitle(carried.length));
+    el.goldStars.style.setProperty('--gl-inset', `${(50 / Math.max(1, carried.length)).toFixed(2)}%`);
+    el.goldStars.innerHTML = carried.map((st) =>
+      `<div class="gs" role="listitem"><span class="tw tb">${A.goldStar(64)}</span><span class="lb">${st.def.short}</span></div>`).join('');
+    el.goldStars.setAttribute('aria-label', `Zrobione: ${carried.map((st) => st.def.name).join(', ')}`);
+    el.rewardTimes.innerHTML = timesListHtml(carried);
     const saved = session.savedSeconds;
     const text = T.savedTimeText(saved, session.order);
     // bold the clock inside the sentence; step names are our own constants
@@ -287,15 +336,24 @@ function renderReward(d) {
   });
 }
 
+function renderFinal(d) {
+  const key = d.completed.map((s) => `${s.id}:${s.elapsed}`).join('|');
+  once('final', key, () => { el.finalTimes.innerHTML = timesListHtml(d.completed); });
+}
+
 let lastView = '';
 function render() {
   const now = Date.now();
-  const day = T.dayName(new Date(now));
-  setText(el.dayBar, day);
-  setText(el.dayCard, day);
+  const date = new Date(now);
+  const day = T.dayName(date);
+  const hm = T.formatWallClock(date);
+  setText(el.dayNameBar, day);
+  setText(el.dayNameCard, day);
+  setText(el.dayClockBar, hm);
+  setText(el.dayClockCard, hm);
   const d = T.describe(session, now);
 
-  const view = d.reward ? 'reward' : d.done ? 'leaving' : 'timer';
+  const view = d.reward ? 'reward' : d.done ? 'final' : 'timer';
   if (view !== lastView) {
     lastView = view;
     el.page.dataset.view = view;
@@ -303,7 +361,7 @@ function render() {
     else if (d.done) requestAnimationFrame(() => el.byeAgain.focus({ preventScroll: true }));
   }
   for (const [id, node] of Object.entries(sceneEls)) {
-    const on = d.reward ? id === 'reward' : id === d.def.id;
+    const on = id === d.sceneId;
     node.classList.toggle('on', on);
     node.setAttribute('aria-hidden', on ? 'false' : 'true');
   }
@@ -314,6 +372,7 @@ function render() {
     return;
   }
   if (d.done) {
+    renderFinal(d);
     document.title = 'Wychodzimy! · Poranny stoper';
     return;
   }
@@ -350,10 +409,17 @@ const nowSec = () => T.secOfDay(new Date());
 const hhmm = () => { const d = new Date(); return T.formatTime(d.getHours() * 60 + d.getMinutes()); };
 const fmtLeft = (min) => (min >= 120 ? `${Math.floor(min / 60)} godz. ${min % 60} min` : `${min} min`);
 
+function inProgress() {
+  return !!(session && session.status !== 'done' && T.lockedStepCount(session) > 0);
+}
+
 function openSettings() {
   returnFocus = document.activeElement;
-  const { minutes } = T.resolveMinutes(settings, new Date());
-  draft = { ...settings, order: settings.order.slice(), minutes, totalMinutes: sumOf(minutes, settings.order) };
+  const progress = inProgress();
+  const minutes = {};
+  if (progress) session.order.forEach((id, i) => { minutes[id] = Math.round(session.base[i] / 60); });
+  else Object.assign(minutes, T.resolveMinutes(settings, new Date()).minutes);
+  draft = { ...settings, order: session && progress ? session.order.slice() : settings.order.slice(), minutes, totalMinutes: sumOf(minutes, progress ? session.order : settings.order) };
   pausedByMe = T.isRunning(session);
   if (pausedByMe) session = T.pause(session, Date.now());
   el.overlay.hidden = false;
@@ -398,26 +464,42 @@ function renderCalc() {
 
 function renderSheet(focus) {
   const total = sumOf(draft.minutes, draft.order);
+  const progress = inProgress();
+  const locked = progress ? T.lockedStepCount(session) : 0;
+  el.tabTarget.disabled = progress;
+  el.tabTotal.disabled = progress;
+  el.targetMinus.disabled = progress;
+  el.targetPlus.disabled = progress;
   el.tabTarget.setAttribute('aria-selected', String(draft.mode === 'target'));
   el.tabTotal.setAttribute('aria-selected', String(draft.mode === 'total'));
   renderCalc();
   el.quick.innerHTML = '<span>Albo łączny czas:</span>' + T.QUICK_TOTALS.map((q) =>
-    `<button type="button" class="q" data-total="${q}" aria-pressed="${draft.mode === 'total' && total === q}">${q} min</button>`).join('');
+    `<button type="button" class="q" data-total="${q}" aria-pressed="${draft.mode === 'total' && total === q}"${progress ? ' disabled' : ''}>${q} min</button>`).join('');
+  el.lockNote.hidden = !progress;
+  setText(el.lockNote, 'Trwa poranek — gotowe kroki i bieżący krok zostają na miejscu.');
   setText(el.sumLabel, `razem ${total} min`);
+  el.apply.innerHTML = `${A.icon('check', 24, 3.4)}${progress ? 'Zastosuj' : 'Zastosuj i start'}`;
   const last = draft.order.length - 1;
   el.stepList.innerHTML = draft.order.map((id, i) => {
     const def = T.STEP_DEFS[id];
     const m = draft.minutes[id];
-    return `<li data-id="${id}">
-      <span class="ri">${A.icon(def.icon, 20, 2.2)}</span><span class="rn">${def.name}</span>
+    const frozen = i < locked;
+    const doneRow = progress && (session.status === 'reward' ? i < locked : i < session.index);
+    const nowRow = progress && session.status === 'active' && i === session.index;
+    const cls = doneRow ? 'is-done' : nowRow ? 'is-now' : '';
+    const tag = doneRow ? 'gotowe' : nowRow ? 'teraz' : '';
+    const canUp = !frozen && i > locked;
+    const canDown = !frozen && i < last;
+    return `<li data-id="${id}"${cls ? ` class="${cls}"` : ''}>
+      <span class="ri">${A.icon(def.icon, 20, 2.2)}</span><span class="rn">${def.name}${tag ? `<small>${tag}</small>` : ''}</span>
       <span class="mv">
-        <button type="button" data-act="up" aria-label="${def.name}: przesuń wyżej"${i === 0 ? ' disabled' : ''}>${A.icon('up', 22)}</button>
-        <button type="button" data-act="down" aria-label="${def.name}: przesuń niżej"${i === last ? ' disabled' : ''}>${A.icon('down', 22)}</button>
+        <button type="button" data-act="up" aria-label="${def.name}: przesuń wyżej"${canUp ? '' : ' disabled'}>${A.icon('up', 22)}</button>
+        <button type="button" data-act="down" aria-label="${def.name}: przesuń niżej"${canDown ? '' : ' disabled'}>${A.icon('down', 22)}</button>
       </span>
       <span class="rc">
-        <button type="button" data-act="minus" aria-label="${def.name}: minus minuta"${m <= T.MIN_STEP_MIN ? ' disabled' : ''}>${A.icon('minus', 20)}</button>
+        <button type="button" data-act="minus" aria-label="${def.name}: minus minuta"${frozen || m <= T.MIN_STEP_MIN ? ' disabled' : ''}>${A.icon('minus', 20)}</button>
         <b>${m} min</b>
-        <button type="button" data-act="plus" aria-label="${def.name}: plus minuta"${m >= T.MAX_STEP_MIN ? ' disabled' : ''}>${A.icon('plus', 20)}</button>
+        <button type="button" data-act="plus" aria-label="${def.name}: plus minuta"${frozen || m >= T.MAX_STEP_MIN ? ' disabled' : ''}>${A.icon('plus', 20)}</button>
       </span></li>`;
   }).join('');
   if (focus) {
@@ -435,11 +517,20 @@ function setMode(mode) {
 }
 
 function applySettings() {
+  const progress = inProgress();
   let next = { ...draft, order: draft.order.slice(), minutes: { ...draft.minutes } };
-  if (next.mode === 'target' && !next.manual) next.minutes = T.resolveMinutes(next, new Date()).minutes;
+  if (!progress && next.mode === 'target' && !next.manual) next.minutes = T.resolveMinutes(next, new Date()).minutes;
   next.totalMinutes = sumOf(next.minutes, next.order);
   settings = sanitizeSettings(next);
   if (storage) saveSettings(storage, settings);
+  if (progress) {
+    const wasRunning = pausedByMe;
+    session = T.applyUpcoming(session, settings.order, settings.minutes);
+    closeSettings(true);
+    if (wasRunning && session.status === 'active') session = T.resume(session, Date.now());
+    render();
+    return;
+  }
   closeSettings(true);
   newSession(true);
   render();
@@ -455,7 +546,7 @@ el.targetMinus.addEventListener('click', () => { draft = T.applyTarget(draft, T.
 el.targetPlus.addEventListener('click', () => { draft = T.applyTarget(draft, T.shiftTime(draft.targetTime, 5), nowSec()); renderSheet(); });
 el.quick.addEventListener('click', (e) => {
   const b = e.target.closest('[data-total]');
-  if (!b) return;
+  if (!b || b.disabled) return;
   draft = T.applyQuickTotal(draft, Number(b.dataset.total));
   renderSheet();
 });
@@ -464,9 +555,10 @@ el.stepList.addEventListener('click', (e) => {
   if (!b || b.disabled) return;
   const id = b.closest('li').dataset.id;
   const act = b.dataset.act;
-  if (act === 'up') draft = T.moveStep(draft, id, -1);
-  else if (act === 'down') draft = T.moveStep(draft, id, 1);
-  else draft = T.adjustStep(draft, id, act === 'plus' ? 1 : -1);
+  const locked = inProgress() ? T.lockedStepCount(session) : 0;
+  if (act === 'up') draft = T.moveStep(draft, id, -1, locked);
+  else if (act === 'down') draft = T.moveStep(draft, id, 1, locked);
+  else if (draft.order.indexOf(id) >= locked) draft = T.adjustStep(draft, id, act === 'plus' ? 1 : -1);
   renderSheet({ id, act });
 });
 
@@ -502,6 +594,14 @@ el.byeAgain.addEventListener('click', restart);
 newSession(false);
 render();
 fitScenes();
+
+/** Repaint on the minute boundary so the wall clock does not wait on the 250 ms loop. */
+function scheduleMinute() {
+  const now = new Date();
+  const wait = (60 - now.getSeconds()) * 1000 - now.getMilliseconds() + 30;
+  setTimeout(() => { render(); scheduleMinute(); }, Math.max(250, wait));
+}
+scheduleMinute();
 
 setInterval(() => {
   // Waiting on the very first step in "Do godziny" mode: keep the split fresh.
