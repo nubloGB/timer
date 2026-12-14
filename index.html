@@ -17,8 +17,11 @@
   <noscript><p style="padding:2rem;font:700 1.2rem sans-serif">Ta aplikacja wymaga włączonego JavaScriptu.</p></noscript>
 
   <main class="page" id="page" data-view="timer">
-    <header class="route" id="route">
-      <div class="day day-bar" id="dayBar" aria-label="Dzień tygodnia i godzina"><span class="day-name" id="dayNameBar"></span><time class="day-now" id="dayClockBar"></time></div>
+    <section class="card" id="card" aria-label="Ilustracja kroku">
+      <div class="day" id="dayCard" aria-label="Dzień tygodnia i godzina"><span id="dayNameCard"></span><i aria-hidden="true">|</i><time id="dayClockCard"></time></div>
+    </section>
+
+    <header class="top" id="route">
       <div class="rt">
         <div class="rail" aria-hidden="true"><i id="railFill"></i></div>
         <nav class="stations" id="stations" aria-label="Kroki poranka"></nav>
@@ -26,57 +29,42 @@
       <button class="gear" id="openSettings" type="button" aria-label="Ustawienia czasów" aria-haspopup="dialog"></button>
     </header>
 
-    <section class="card" id="card" aria-label="Ilustracja kroku">
-      <div class="day day-card" id="dayCard" aria-label="Dzień tygodnia i godzina"><span class="day-name" id="dayNameCard"></span><time class="day-now" id="dayClockCard"></time></div>
-      <div class="confetti" id="confetti" aria-hidden="true"></div>
-    </section>
-
-    <section class="info" id="info" aria-label="Aktualny krok">
-      <div class="head">
-        <div class="ht">
-          <div class="eyb" id="stepEyebrow">Krok 1 z 5</div>
-          <h1 id="stepTitle">Ubieranie się</h1>
-        </div>
-        <div class="tl">
-          <div class="big" id="clock" role="timer">00:00</div>
-          <small id="clockSub">zostało z 0:00</small>
-        </div>
+    <div class="body" id="info" aria-label="Aktualny krok">
+      <div class="trow">
+        <h1 id="stepTitle">Ubieranie się</h1>
+        <span class="mini" id="bankPill" role="img"><span class="s" id="bankStar"></span><span id="bankText">+0:00</span></span>
       </div>
-      <div class="pills" id="pills"></div>
+      <div class="clock" id="clock" role="timer">00:00</div>
       <div class="barwrap">
         <div class="bar" id="bar" role="progressbar" aria-label="Postęp kroku" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
           <div class="fill" id="barFill"></div>
           <div class="sun" id="barSun"></div>
         </div>
       </div>
-      <div class="ticks"><span id="tickLeft">0:00 minęło</span><span id="tickRight"></span></div>
-    </section>
-
-    <footer class="ctl" id="ctl">
-      <button class="btn sec back" id="btnBack" type="button" aria-label="Wstecz"></button>
-      <button class="btn sec pause" id="btnPause" type="button"></button>
-      <button class="btn go" id="btnGo" type="button"></button>
-    </footer>
-
-    <section class="reward" id="reward" aria-label="Nagroda przed ostatnim krokiem">
-      <div class="eyb2">Gratulacje od misia</div>
-      <h2 class="h1" id="rewardTitle">Brawo! Cztery kroki zrobione!</h2>
-      <div class="gl" id="goldStars" role="list" aria-label="Kroki zrobione"></div>
-      <ol class="times" id="rewardTimes"></ol>
-      <div class="sum" id="savedPill" role="status"></div>
-      <div class="avail" id="rewardAvail" role="status"></div>
-      <div class="reward-actions">
-        <button class="btn go cont" id="btnContinue" type="button"></button>
-        <button class="again" id="btnAgain" type="button"></button>
+      <div class="ctl" id="ctl">
+        <button class="btn sec" id="btnBack" type="button" aria-label="Wstecz"></button>
+        <button class="btn sec" id="btnPause" type="button"></button>
+        <button class="btn go" id="btnGo" type="button"></button>
       </div>
+    </div>
+
+    <section class="celebrate" id="reward" aria-label="Nagroda przed ostatnim krokiem">
+      <div class="head">
+        <h2>Brawo!</h2>
+        <button class="again" id="btnAgain" type="button" aria-label="Zacznij od nowa"></button>
+      </div>
+      <div class="tiles" id="rewardTiles" role="list" aria-label="Czas każdego kroku"></div>
+      <div class="play" id="rewardPlay" role="status"></div>
+      <button class="cont" id="btnContinue" type="button"></button>
     </section>
 
-    <section class="bye" id="bye" aria-label="Wychodzimy">
-      <div class="eyb2">Już czas</div>
-      <h2 class="h1" id="byeTitle">Wychodzimy! Miłego dnia!</h2>
-      <div class="sum" id="finalPlay" role="status"></div>
-      <ol class="times" id="finalTimes"></ol>
-      <button class="again" id="btnByeAgain" type="button"></button>
+    <section class="celebrate big" id="bye" aria-label="Wychodzimy">
+      <div class="head">
+        <h2 id="byeTitle">Wychodzimy!</h2>
+        <button class="again" id="btnByeAgain" type="button" aria-label="Zacznij od nowa"></button>
+      </div>
+      <div class="tiles" id="finalTiles" role="list" aria-label="Czas każdego kroku"></div>
+      <div class="play" id="finalPlay" role="status"></div>
     </section>
   </main>
 
