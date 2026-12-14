@@ -31,6 +31,11 @@ for key, filename in (
     with open(path, encoding="utf-8") as f:
         scenes[key] = f.read().strip()
 reward = art_a.reward("r1")
+bear_icons = {}
+for key in ("dress", "breakfast", "teeth", "backpack", "jacket", "play"):
+    path = os.path.join(ROOT, "art", "icons", key + ".svg")
+    with open(path, encoding="utf-8") as f:
+        bear_icons[key] = f.read().strip()
 
 # icons: pull inner path markup out of icon() so we keep the exact paths
 icons = {}
@@ -94,6 +99,28 @@ export function sunMarker(size = 44) {{
     rays += `<rect x="-2.500" y="-22" width="5" height="8" rx="2.500" fill="#F2A02E" transform="rotate(${{a}})"/>`;
   }}
   return `<svg viewBox="-24 -24 48 48" width="${{size}}" height="${{size}}" aria-hidden="true"><g class="spin tb">${{rays}}</g><circle r="13" fill="#FFC54D" stroke="#fff" stroke-width="3"/><circle cx="-4.500" cy="-1.500" r="1.800" fill="#7A4A1F"/><circle cx="4.500" cy="-1.500" r="1.800" fill="#7A4A1F"/><path d="M-4.500 3.500 Q0 7.500 4.500 3.500" stroke="#7A4A1F" stroke-width="1.800" fill="none" stroke-linecap="round"/></svg>`;
+}}
+
+/** Round bears for the station bar, celebration tiles and the play pill. */
+export const BEAR_ICONS = {js(bear_icons)};
+
+const BEAR_FOR_STEP = {{ tidy: "backpack" }};
+
+/** `prefix` keeps clip-path ids unique when the same icon is mounted more than once. */
+export function bearIcon(stepId, prefix = "") {{
+  const key = BEAR_FOR_STEP[stepId] || stepId;
+  let svg = BEAR_ICONS[key];
+  if (!svg) throw new Error("Unknown bear icon: " + stepId);
+  if (prefix) {{
+    svg = svg.replace(/id="([^"]+)"/g, (_, id) => `id="${{prefix}}-${{id}}"`)
+             .replace(/url\\(#([^)]+)\\)/g, (_, id) => `url(#${{prefix}}-${{id}})`);
+  }}
+  return svg;
+}}
+
+/** Gold star without a check, used on celebration tiles that met the plan. */
+export function miniStar(size = 22) {{
+  return `<svg class="star" viewBox="-34 -34 68 68" width="${{size}}" height="${{size}}" aria-hidden="true"><polygon points="${{STAR_POINTS}}" fill="#FFC93C" stroke="#E69A12" stroke-width="5" stroke-linejoin="round"/></svg>`;
 }}
 '''
 dst = os.path.join(os.path.dirname(__file__), "..", "js", "art.js")

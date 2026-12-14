@@ -43,28 +43,22 @@ def gos(p, sec=0):
 def station_states(p): return p.eval_on_selector_all("#stations .st", "e=>e.map(x=>x.className.replace('st ',''))")
 def station_labels(p): return p.eval_on_selector_all("#stations .st .lb", "e=>e.map(x=>x.innerText.replace(/\\s+/g,' ').trim())")
 def scene(p): return p.eval_on_selector(".scene.on", "e => e.dataset.scene")
+def pause_label(p): return p.get_attribute("#btnPause", "aria-label")
 def confetti_on(p):
-    return p.evaluate("() => { const e = document.getElementById('confetti'); if (!e) return false; const cs = getComputedStyle(e); return cs.display !== 'none' && e.querySelectorAll('i').length > 8 }")
+    return p.evaluate("""() => {
+      const scene = document.querySelector('.scene.on');
+      if (!scene || scene.dataset.scene !== 'reward') return false;
+      return scene.querySelectorAll('.conf').length > 8;
+    }""")
+def clipped_labels(p):
+    return p.evaluate("""() => [...document.querySelectorAll('.st .lb, .tile .lb, #stepTitle')]
+      .filter(e => e.getClientRects().length && e.scrollWidth > e.clientWidth + 1)
+      .map(e => e.textContent.trim())""")
+def clock_px(p):
+    return p.evaluate("parseFloat(getComputedStyle(document.getElementById('clock')).fontSize)")
 TIDY = "Łóżko, włosy, plecak"
-LABELS = ["Ubieranie", "Śniadanie", "Zęby", TIDY, "Kurtka"]
-CENTER_JS = """() => {
-  const bad = [];
-  for (const st of document.querySelectorAll('#stations .st.done')) {
-    const dot = st.querySelector('.dot').getBoundingClientRect();
-    const cx = dot.left + dot.width / 2, cy = dot.top + dot.height / 2;
-    const box = (el) => { const r = el.getBoundingClientRect(); return {x: r.left + r.width / 2, y: r.top + r.height / 2, top: r.top, bottom: r.bottom}; };
-    const c = box(st.querySelector('.dot .ic')), t = box(st.querySelector('.took')), l = box(st.querySelector('.lb'));
-    if (Math.abs(c.x - cx) > 1.5) bad.push(['check-x', +((c.x - cx).toFixed(2))]);
-    if (Math.abs(t.x - cx) > 1.5) bad.push(['time-x', +((t.x - cx).toFixed(2))]);
-    const mid = (Math.min(c.top, t.top) + Math.max(c.bottom, t.bottom)) / 2;
-    if (Math.abs(mid - cy) > 1.5) bad.push(['group-y', +((mid - cy).toFixed(2))]);
-    if (Math.abs(l.x - cx) > 1.5) bad.push(['label-x', +((l.x - cx).toFixed(2))]);
-  }
-  return bad;
-}"""
-def check_centers(p, label):
-    bad = p.evaluate(CENTER_JS)
-    check(not bad, f"{label} pill centres {bad}")
+PLECAK = "Plecak"
+LABELS = ["Ubieranie", "Śniadanie", "Zęby", PLECAK, "Kurtka"]
 
 def no_overflow(p, label):
     w, h, iw, ih = p.evaluate("[document.documentElement.scrollWidth,document.documentElement.scrollHeight,innerWidth,innerHeight]")
@@ -100,33 +94,38 @@ with sync_playwright() as pw:
     # ---------------------------------------------------------------- flow
     print("flow: dress -> breakfast -> teeth -> tidy -> reward -> jacket -> final")
     c, p = new(b)
-    check(p.inner_text("#dayNameBar") == "Piątek" and p.inner_text("#dayClockBar") == "07:20", "day pill shows Piątek and 07:20")
-    adv(p, 45); check(p.inner_text("#dayClockBar") == "07:20", "clock stays 07:20 before the next minute")
-    adv(p, 20); check(p.inner_text("#dayClockBar") == "07:21", "clock steps to 07:21 on the minute")
+    check(p.inner_text("#dayNameCard") == "Piątek" and p.inner_text("#dayClockCard") == "07:20", "day pill shows Piątek and 07:20")
+    check(p.locator("#dayNameBar").count() == 0 and p.locator("#dayClockBar").count() == 0, "day pill lives only on the illustration")
+    adv(p, 45); check(p.inner_text("#dayClockCard") == "07:20", "clock stays 07:20 before the next minute")
+    adv(p, 20); check(p.inner_text("#dayClockCard") == "07:21", "clock steps to 07:21 on the minute")
     check(station_labels(p) == LABELS, f"default station order/labels {station_labels(p)}")
+    check(p.get_attribute("#stations .st:nth-child(4)", "aria-label") == f"{TIDY} – następny", "tidy keeps its full name as the aria-label")
     check(txt(p, "#stepTitle") == "Ubieranie się" and clock(p) == "06:00", "ready on step 1 at 06:00")
-    check("Start" in txt(p, "#btnPause"), "ready shows Start")
+    check(pause_label(p) == "Start" and txt(p, "#btnPause") == "", "pause is an icon; aria says Start")
+    check("Krok " not in txt(p, "#page") and "minęło" not in txt(p, "#page") and "zostało z" not in txt(p, "#page"), "step eyebrow and elapsed captions are gone")
     adv(p, 30); check(clock(p) == "06:00", "timer does not run before Start")
     p.click("#btnPause"); adv(p, 100)
     check(clock(p) == "04:20", f"countdown after 100 s (got {clock(p)})")
-    check("Pauza" in txt(p, "#btnPause"), "Pauza label while running")
-    check("Czas na zabawę: +00:00" in txt(p, "#pills"), f"play-time badge starts empty (got {txt(p, '#pills')})")
-    check("+04:20 na zabawę" in txt(p, "#btnGo"), f"button subtitle (got {txt(p, '#btnGo')})")
+    check(pause_label(p) == "Pauza" and txt(p, "#btnPause") == "", "pause stays icon-only while running")
+    check(txt(p, "#bankText") == "+0:00", f"play-time pill starts at +0:00 (got {txt(p, '#bankText')})")
+    check(p.get_attribute("#bankPill", "aria-label") == "Czas na zabawę: 0 sekund", "bank aria speaks the zero bank")
+    check("Gotowe!" in txt(p, "#btnGo") and "na zabawę" not in txt(p, "#btnGo"), f"no subtitle under Gotowe (got {txt(p, '#btnGo')})")
     p.click("#btnPause"); adv(p, 50); check(clock(p) == "04:20", "pause freezes")
-    check("Dalej" in txt(p, "#btnPause"), "Dalej label while paused")
+    check(pause_label(p) == "Wznów", "paused button aria is Wznów")
     p.click("#btnPause"); adv(p, 20); check(clock(p) == "04:00", f"resume continues (got {clock(p)})")
     gos(p)  # complete step 1 with 04:00 left -> +04:00 play time; running time 2:00
     check(txt(p, "#stepTitle") == "Śniadanie", "advanced to step 2")
     check(station_states(p) == ["done", "active", "next", "next", "next"], f"stations {station_states(p)}")
-    check(p.inner_text("#stations .st:nth-child(1) .took") == "2:00", "done pill shows 2:00")
-    check_centers(p, "portrait after step 1")
+    check(p.locator("#stations .took").count() == 0, "station icons do not show elapsed time")
+    check(p.locator("#stations .st.done .chk").count() == 1, "done station has a green check")
+    check(p.get_attribute("#stations .st.done", "aria-label") == "Ubieranie się – zrobione", "done aria has no elapsed time")
     check(clock(p) == "08:00", f"step 2 keeps its own 8:00 (got {clock(p)})")
-    check("Czas na zabawę: +04:00" in txt(p, "#pills"), f"bank shows the 4:00 just earned (got {txt(p, '#pills')})")
-    check("z kroku" not in txt(p, "#pills") and "Reszta czasu" not in txt(p, "#pills"), "carry chips are gone")
+    check(txt(p, "#bankText") == "+4:00", f"bank shows the 4:00 just earned (got {txt(p, '#bankText')})")
+    check("z kroku" not in txt(p, "#page") and "Reszta czasu" not in txt(p, "#page"), "carry chips are gone")
     gos(p, 60)  # breakfast 8:00 used ~1:00 -> earn 7:00; teeth stays 3:00
     check(txt(p, "#stepTitle") == "Mycie zębów", "step 3")
     check(clock(p) == "03:00", f"step 3 is its own 3:00 (got {clock(p)})")
-    check("Czas na zabawę: +11:00" in txt(p, "#pills"), f"bank is 4:00 + 7:00 (got {txt(p, '#pills')})")
+    check(txt(p, "#bankText") == "+11:00", f"bank is 4:00 + 7:00 (got {txt(p, '#bankText')})")
     gos(p)  # teeth earns its full 3:00; tidy is its own 8:00
     check(txt(p, "#stepTitle") == TIDY, "step 4 is the combined tidy step")
     check(scene(p) == "tidy_bed", f"tidy opens on the bed scene ({scene(p)})")
@@ -135,25 +134,25 @@ with sync_playwright() as pw:
     check(view(p) == "reward", f"reward after the step before last (view {view(p)})")
     check(p.is_visible("#reward") and p.is_hidden("#bye"), "mid celebration visible")
     check(confetti_on(p), "confetti on the mid-morning reward")
-    check(p.is_hidden("#btnGo"), "timer controls hidden on reward")
-    check(p.is_visible("#stations"), "station pills stay in the header")
-    check(station_states(p) == ["done", "done", "done", "done", "next"], f"reward stations {station_states(p)}")
-    saved = txt(p, "#savedPill"); print("  reward:", saved)
-    check(saved == "Zarobiliście 22:00 na zabawę!", f"play-time pill (got {saved})")
-    avail = txt(p, "#rewardAvail"); print("  avail:", avail)
-    check(avail == "Na „Kurtka i czapka” zostało 04:00", f"last step keeps its own 4:00 (got {avail})")
+    check(p.is_hidden("#btnGo") and p.is_hidden("#stations"), "timer and the station bar are hidden on the celebration")
+    check(txt(p, "#reward h2") == "Brawo!", "mid celebration heading is Brawo!")
+    check("Od nowa" in txt(p, "#btnAgain") and p.get_attribute("#btnAgain", "aria-label") == "Zacznij od nowa", "restart reads Od nowa")
+    tiles = p.eval_on_selector_all("#rewardTiles .tile .lb", "e=>e.map(x=>x.textContent)")
+    check(p.locator("#rewardTiles .tile").count() == 5 and tiles == LABELS, f"five tiles ({tiles})")
+    check(p.locator("#rewardTiles .tile.next").count() == 1 and "4:00" in txt(p, "#rewardTiles .tile.next"), "last tile is the upcoming plan")
+    check(p.locator("#rewardTiles .tile .star").count() == 4, "stars only on steps finished on time")
+    check("Razem" not in txt(p, "#reward") and "Zarobiliście" not in txt(p, "#page"), "old table and heading are gone")
+    saved = txt(p, "#rewardPlay"); print("  reward:", saved)
+    check("+22:00" in saved and "na zabawę" in saved, f"play pill (got {saved})")
+    check("minut" in (p.get_attribute("#rewardPlay", "aria-label") or ""), "play pill aria speaks the bank")
     cont = txt(p, "#btnContinue"); print("  continue:", cont)
-    check("Czas na Kurtka i czapka" in cont and "04:00" in cont, f"continue CTA (got {cont})")
-    check(p.eval_on_selector_all("#goldStars .gs .lb", "e=>e.map(x=>x.textContent)") == ["Ubieranie", "Śniadanie", "Zęby", TIDY], "gold stars for the finished steps")
-    reward_times = txt(p, "#rewardTimes")
-    check("Ubieranie się" in reward_times and "2:00" in reward_times and "Razem" in reward_times, f"reward lists per-step times ({reward_times})")
-    check(TIDY in reward_times and "Kurtka" not in reward_times, "mid reward lists steps done so far")
-    check(p.inner_text("#dayNameBar") == "Piątek" and p.is_visible("#dayBar"), "day pill on reward header")
+    check("Kurtka i czapka" in cont and "4:00" in cont and "Na „" not in cont, f"continue CTA (got {cont})")
+    check(p.inner_text("#dayNameCard") == "Piątek" and p.is_visible("#dayCard"), "day pill stays on the illustration")
     p.click("#btnContinue"); p.wait_for_timeout(80)
     check(view(p) == "timer" and txt(p, "#stepTitle") == "Kurtka i czapka", "continue opens the last step")
     check(clock(p) == "04:00", f"jacket is its own 4:00 (got {clock(p)})")
-    check("Wychodzimy!" in txt(p, "#btnGo") and "+04:00 na zabawę" in txt(p, "#btnGo"), f"last step button: {txt(p, '#btnGo')}")
-    check("Czas na zabawę: +22:00" in txt(p, "#pills"), f"bank stays on the last step (got {txt(p, '#pills')})")
+    check(txt(p, "#btnGo") == "Wychodzimy!" and "na zabawę" not in txt(p, "#btnGo"), f"last step button: {txt(p, '#btnGo')}")
+    check(txt(p, "#bankText") == "+22:00", f"bank stays on the last step (got {txt(p, '#bankText')})")
     check(p.query_selector("#barBonus") is None, "bonus stripe is gone")
     p.click("#stations .st:nth-child(4)"); adv(p, 0.5)
     check(txt(p, "#stepTitle") == TIDY, "earlier station goes back to tidy")
@@ -168,16 +167,17 @@ with sync_playwright() as pw:
     p.click("#btnGo"); adv(p, 0.5)
     check(view(p) == "final", f"final celebration after Wychodzimy (view {view(p)})")
     check(confetti_on(p), "confetti on the final screen")
-    check(p.is_visible("#bye") and p.is_hidden("#reward"), "final celebration is the bye screen")
-    check(txt(p, "#byeTitle") == "Wychodzimy! Miłego dnia!", f"final title (got {txt(p, '#byeTitle')})")
-    check(scene(p) == "jacket", "bear in jacket and hat")
+    check(p.is_visible("#bye") and p.is_hidden("#reward") and p.is_hidden("#btnContinue"), "final celebration has no continue button")
+    check(txt(p, "#byeTitle") == "Wychodzimy!", f"final title (got {txt(p, '#byeTitle')})")
+    check(scene(p) == "reward", "cheering bear on the final screen")
     final_play = txt(p, "#finalPlay")
-    check(final_play.startswith("Zarobiliście") and "na zabawę" in final_play, f"final play time ({final_play})")
-    final_times = txt(p, "#finalTimes")
-    check("Kurtka i czapka" in final_times and TIDY in final_times and "Razem" in final_times, f"final lists every step ({final_times})")
-    check("Zacznij od nowa" in txt(p, "#btnByeAgain"), "restart on the final screen")
+    check("+" in final_play and "na zabawę" in final_play and "Zarobiliście" not in final_play, f"final play time ({final_play})")
+    final_labels = p.eval_on_selector_all("#finalTiles .tile .lb", "e=>e.map(x=>x.textContent)")
+    check(p.locator("#finalTiles .tile").count() == 5 and final_labels == LABELS, f"final lists every step ({final_labels})")
+    check(p.locator("#finalTiles .star").count() == 5, "every on-time step has a star")
+    check("Od nowa" in txt(p, "#btnByeAgain"), "restart on the final screen")
     p.click("#btnByeAgain"); adv(p, 0.5)
-    check(txt(p, "#stepTitle") == "Ubieranie się" and clock(p) == "06:00" and "Start" in txt(p, "#btnPause"), "Zacznij od nowa -> step 1 ready")
+    check(txt(p, "#stepTitle") == "Ubieranie się" and clock(p) == "06:00" and pause_label(p) == "Start", "Zacznij od nowa -> step 1 ready")
     allmsgs += p.msgs; c.close()
 
     # station pills: from the reward, step 4 jumps straight there and steps 1-3 jump back
@@ -186,12 +186,9 @@ with sync_playwright() as pw:
     for _ in range(4):
         p.click("#btnGo"); adv(p, 0.5)  # past the 400 ms double-tap guard
     check(view(p) == "reward", "quick path reaches the reward")
-    p.click("#stations .st:nth-child(2)"); adv(p, 0.5)
-    check(view(p) == "timer" and txt(p, "#stepTitle") == "Śniadanie", "step 2 pill jumps back from the reward")
-    p.click("#btnGo"); adv(p, 0.5); p.click("#btnGo"); adv(p, 0.5); p.click("#btnGo"); adv(p, 0.5)
-    check(view(p) == "reward", "back on the reward")
-    p.click("#stations .st:nth-child(5)"); adv(p, 0.4)
-    check(view(p) == "timer" and txt(p, "#stepTitle") == "Kurtka i czapka", "last pill jumps straight to the leaving step")
+    check(p.is_hidden("#stations"), "no station bar to jump from the celebration")
+    p.click("#btnContinue"); adv(p, 0.4)
+    check(view(p) == "timer" and txt(p, "#stepTitle") == "Kurtka i czapka", "continue opens the leaving step")
     check("Wychodzimy!" in txt(p, "#btnGo"), "last step keeps Wychodzimy")
     allmsgs += p.msgs; c.close()
 
@@ -200,14 +197,14 @@ with sync_playwright() as pw:
     p.click("#btnPause")
     for i in range(4): adv(p, 10000); p.click("#btnGo"); adv(p, 0.5)   # every step runs out
     check(view(p) == "reward", "overtime still reaches the reward before the last step")
-    check("Zarobiliście 00:00 na zabawę!" in txt(p, "#savedPill"), f"overtime leaves the bank at zero (got {txt(p, '#savedPill')})")
-    check("04:00" in txt(p, "#rewardAvail") and "04:00" in txt(p, "#btnContinue"), f"last step keeps its base 04:00 (got {txt(p, '#rewardAvail')} / {txt(p, '#btnContinue')})")
+    check("+0:00" in txt(p, "#rewardPlay") and p.locator("#rewardTiles .star").count() == 0, f"overtime leaves the bank at zero and shows no stars (got {txt(p, '#rewardPlay')})")
+    check("4:00" in txt(p, "#btnContinue") and "Kurtka i czapka" in txt(p, "#btnContinue"), f"last step keeps its base 4:00 (got {txt(p, '#btnContinue')})")
     allmsgs += p.msgs; c.close()
 
     # overtime does not crash
     c, p = new(b)
     p.click("#btnPause"); adv(p, 9999)
-    check(clock(p) == "00:00" and "Czas minął" in txt(p, "#pills"), "overtime stays 00:00 with gentle pill")
+    check(clock(p) == "00:00" and "Czas minął" in (p.get_attribute("#clock", "aria-label") or "") and "Czas minął" not in txt(p, "#page"), "overtime stays 00:00, spoken only in the clock label")
     allmsgs += p.msgs; c.close()
 
     # ------------------------------------------------------------ settings
@@ -245,20 +242,20 @@ with sync_playwright() as pw:
     small = p.evaluate(TAP_JS); check(not small, f"sheet tap targets: {small}")
     p.click("#btnApply"); adv(p, 1)
     check(p.is_hidden("#overlay"), "apply closes sheet")
-    check(station_labels(p) == ["Ubieranie", "Śniadanie", "Kurtka", "Zęby", TIDY], f"new order applied {station_labels(p)}")
-    check("Pauza" in txt(p, "#btnPause") and clock(p) in ("06:00", "05:59"), f"apply restarts running from step 1 (clock {clock(p)})")
+    check(station_labels(p) == ["Ubieranie", "Śniadanie", "Kurtka", "Zęby", PLECAK], f"new order applied {station_labels(p)}")
+    check(pause_label(p) == "Pauza" and clock(p) in ("06:00", "05:59"), f"apply restarts running from step 1 (clock {clock(p)})")
     saved = json.loads(p.evaluate("localStorage.getItem('poranny-stoper:settings')"))
     check(saved["order"] == ["dress", "breakfast", "jacket", "teeth", "tidy"] and saved["mode"] == "total" and saved["totalMinutes"] == 32 and saved["v"] == 4 and saved["minutes"]["jacket"] == 4, f"stored {saved}")
     # persistence across reload
     p.reload(); p.wait_for_timeout(300)
-    check(station_labels(p) == ["Ubieranie", "Śniadanie", "Kurtka", "Zęby", TIDY], "order survives reload")
-    check(clock(p) == "06:00" and "Start" in txt(p, "#btnPause"), f"duration survives reload (clock {clock(p)})")
+    check(station_labels(p) == ["Ubieranie", "Śniadanie", "Kurtka", "Zęby", PLECAK], "order survives reload")
+    check(clock(p) == "06:00" and pause_label(p) == "Start", f"duration survives reload (clock {clock(p)})")
     # reordering changes the last step: tidy is now last, reward still after the step before it
     p.click("#btnPause")
     for _ in range(4): adv(p, 5); p.click("#btnGo"); adv(p, 0.5)
-    check(view(p) == "reward" and "Czas na " + TIDY in txt(p, "#btnContinue"), "reordered reward names the last step")
+    check(view(p) == "reward" and TIDY in txt(p, "#btnContinue"), "reordered reward names the last step")
     p.click("#btnContinue"); adv(p, 0.4)
-    check(txt(p, "#stepTitle") == TIDY and "Wychodzimy!" in txt(p, "#btnGo") and "Reszta czasu" not in txt(p, "#pills"), "reordered last step behaves as the leaving step")
+    check(txt(p, "#stepTitle") == TIDY and "Wychodzimy!" in txt(p, "#btnGo") and "Reszta czasu" not in txt(p, "#page"), "reordered last step behaves as the leaving step")
     # closing sheet without applying resumes a running timer
     p.click("#openSettings"); t0 = clock(p); adv(p, 30); check(clock(p) == t0, "timer paused while sheet open")
     p.keyboard.press("Escape"); adv(p, 10); check(clock(p) != t0, "timer resumes after closing sheet")
@@ -269,7 +266,7 @@ with sync_playwright() as pw:
     allmsgs += p.msgs; c.close()
     c, p = new(b, init_storage=json.dumps({"order": ["jacket", "teeth", "dressing", "breakfast"], "minutes": {"jacket": 2, "teeth": 2, "dressing": 2, "breakfast": 99}, "mode": "total"}))
     check(station_labels(p)[0] == "Kurtka" and clock(p) == "02:00", "partially invalid storage repaired per field")
-    check(station_labels(p) == ["Kurtka", "Zęby", "Ubieranie", TIDY, "Śniadanie"], f"legacy dressing id kept the custom order and gained tidy ({station_labels(p)})")
+    check(station_labels(p) == ["Kurtka", "Zęby", "Ubieranie", PLECAK, "Śniadanie"], f"legacy dressing id kept the custom order and gained tidy ({station_labels(p)})")
     allmsgs += p.msgs; c.close()
     legacy = json.dumps({
         "v": 1, "mode": "target", "targetTime": "08:10", "manual": True, "totalMinutes": 30,
@@ -317,8 +314,7 @@ with sync_playwright() as pw:
     c, p = new(b)
     p.click("#btnPause"); adv(p, 30)
     p.click("#btnGo"); adv(p, 0.5)
-    took = p.inner_text("#stations .st:nth-child(1) .took")
-    check(took != "", f"completed pill shows a duration ({took})")
+    check(p.locator("#stations .st.done .chk").count() == 1 and p.locator("#stations .took").count() == 0, "completed station shows a check, not a duration")
     before = clock(p)
     p.click("#openSettings")
     check(p.is_disabled("li[data-id=dress] [data-act=up]") and p.is_disabled("li[data-id=dress] [data-act=down]"), "done step arrows locked")
@@ -333,65 +329,83 @@ with sync_playwright() as pw:
     check("Zastosuj" in txt(p, "#btnApply") and "start" not in txt(p, "#btnApply").lower(), "apply does not promise a restart")
     p.click("#btnApply"); adv(p, 0.4)
     check(txt(p, "#stepTitle") == "Śniadanie" and clock(p) != "06:00", f"timer not reset (title {txt(p, '#stepTitle')} clock {clock(p)} was {before})")
-    check(station_labels(p) == ["Ubieranie", "Śniadanie", "Kurtka", "Zęby", TIDY], "new order on the pills")
-    check(p.inner_text("#stations .st:nth-child(1) .took") == took, "completed duration kept")
+    check(station_labels(p) == ["Ubieranie", "Śniadanie", "Kurtka", "Zęby", PLECAK], "new order on the stations")
+    check(p.locator("#stations .st.done .chk").count() == 1, "completed station stays done")
     stored = json.loads(p.evaluate("localStorage.getItem('poranny-stoper:settings')"))
     check(stored["order"] == order, f"reorder persisted {stored['order']}")
     p.click("#btnGo"); adv(p, 0.5)
     check(txt(p, "#stepTitle") == "Kurtka i czapka", "the next step follows the new order")
     allmsgs += p.msgs; c.close()
 
-    # ------------------------------------------------- layout audits (844x390)
+    # ------------------------------------------------- layout audits
+    BOUNDS_JS = """() => {
+      const bad = [];
+      const vw = innerWidth, vh = innerHeight;
+      for (const e of document.querySelectorAll('#route,#info,#ctl,.card,.bar,#btnGo,#btnPause,#btnBack,#openSettings,.st,#clock,#bankPill,#reward,#bye,#btnContinue')) {
+        const r = e.getBoundingClientRect();
+        if (r.width < 1 || r.height < 1) continue;
+        if (r.right > vw + 1 || r.bottom > vh + 1 || r.left < -1 || r.top < -1)
+          bad.push([e.id || String(e.className), Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)]);
+      }
+      return bad;
+    }"""
+    def audit(p, label, kind):
+        no_overflow(p, label)
+        check(not p.evaluate(BOUNDS_JS), f"{label} element bounds {p.evaluate(BOUNDS_JS)}")
+        check(not clipped_labels(p), f"{label} clipped labels {clipped_labels(p)}")
+        if kind == "step":
+            small = p.evaluate(TAP_JS); check(not small, f"{label} tap targets {small}")
+            bad = p.evaluate(CONTRAST_JS); check(not bad, f"{label} contrast {bad}")
+        elif kind == "reward":
+            check(p.locator("#rewardTiles .tile").count() == 5, f"{label} five tiles")
+            small = p.evaluate(TAP_JS); check(not small, f"{label} tap targets {small}")
+            bad = p.evaluate(CONTRAST_JS); check(not bad, f"{label} contrast {bad}")
+        elif kind == "final":
+            check(p.locator("#finalTiles .tile").count() == 5 and p.is_hidden("#btnContinue"), f"{label} five tiles, no CTA")
+
     print("layout: 844x390 every step + reward + final, taps, contrast")
     c, p = new(b, 844, 390)
     check(p.inner_text("#dayClockCard") == "07:20", "landscape day pill shows the clock")
+    px = clock_px(p)
+    check(112 <= px <= 126, f"844x390 clock is about 118px (got {px:.1f})")
     p.click("#btnPause")
     for step in range(4):
         adv(p, 20)
-        no_overflow(p, f"844x390 step {step+1}")
-        r = p.evaluate("""()=>{const bad=[];const vw=innerWidth,vh=innerHeight;for(const e of document.querySelectorAll('#route,#info,#ctl,.card,.pills,.head,.bar,.ticks,#btnGo,#btnPause,#btnBack,#openSettings,.st')){const r=e.getBoundingClientRect();if(r.right>vw+0.5||r.bottom>vh+0.5||r.left<-0.5||r.top<-0.5)bad.push([e.id||e.className,Math.round(r.right),Math.round(r.bottom)])}
-          const q=(s)=>document.querySelector(s).getBoundingClientRect();const info=q('#info'),ctl=q('#ctl'),route=q('#route');return {bad, gap1:Math.round(info.top-route.bottom), gap2:Math.round(ctl.top-info.bottom), pillsH:Math.round(q('#pills').height)}}""")
-        check(not r["bad"] and r["gap1"] >= 0 and r["gap2"] >= 0, f"844x390 step {step+1} element bounds/overlaps {r}")
-        if step >= 1: check_centers(p, f"844x390 step {step+1}")
-        small = p.evaluate(TAP_JS); check(not small, f"844x390 step {step+1} tap targets {small}")
-        bad = p.evaluate(CONTRAST_JS); check(not bad, f"844x390 step {step+1} contrast {bad}")
+        audit(p, f"844x390 step {step+1}", "step")
         p.click("#btnGo"); adv(p, 0.5)
-    no_overflow(p, "844x390 reward")
+    audit(p, "844x390 reward", "reward")
     check(confetti_on(p), "landscape reward has confetti")
-    small = p.evaluate(TAP_JS); check(not small, f"reward tap targets {small}")
-    bad = p.evaluate(CONTRAST_JS); check(not bad, f"reward contrast {bad}")
-    pillbox = p.evaluate("(()=>{const a=document.getElementById('dayCard').getBoundingClientRect();return [a.left,a.top,a.width,a.height].map(Math.round)})()")
-    print("  day pill box (reward):", pillbox)
+    check(p.locator("#rewardTiles .star").count() == 4, "landscape reward stars the four finished steps")
     p.click("#btnContinue"); adv(p, 20)
-    no_overflow(p, "844x390 last step")
-    r = p.evaluate("""()=>{const bad=[];const vw=innerWidth,vh=innerHeight;for(const e of document.querySelectorAll('#route,#info,#ctl,.card,.pills,.head,.bar,.ticks,#btnGo,#btnPause,#btnBack,#openSettings,.st')){const r=e.getBoundingClientRect();if(r.right>vw+0.5||r.bottom>vh+0.5||r.left<-0.5||r.top<-0.5)bad.push([e.id||e.className,Math.round(r.right),Math.round(r.bottom)])}
-      const q=(s)=>document.querySelector(s).getBoundingClientRect();const info=q('#info'),ctl=q('#ctl'),route=q('#route');return {bad, gap1:Math.round(info.top-route.bottom), gap2:Math.round(ctl.top-info.bottom)}}""")
-    check(not r["bad"] and r["gap1"] >= 0 and r["gap2"] >= 0, f"844x390 last step element bounds {r}")
-    small = p.evaluate(TAP_JS); check(not small, f"844x390 last step tap targets {small}")
-    bad = p.evaluate(CONTRAST_JS); check(not bad, f"844x390 last step contrast {bad}")
+    audit(p, "844x390 last step", "step")
     p.click("#btnGo"); adv(p, 0.5)
-    no_overflow(p, "844x390 final")
-    check(confetti_on(p) and "Razem" in txt(p, "#finalTimes"), "landscape final is a confetti screen with times")
-    small = p.evaluate(TAP_JS); check(not small, f"final tap targets {small}")
-    bad = p.evaluate(CONTRAST_JS); check(not bad, f"final contrast {bad}")
+    audit(p, "844x390 final", "final")
+    check(confetti_on(p) and "Razem" not in txt(p, "#bye"), "landscape final is a confetti screen without a total row")
     allmsgs += p.msgs; c.close()
 
-    for (w, h) in [(390, 844), (1024, 768), (1440, 900), (360, 640), (667, 375), (768, 1024)]:
+    for (w, h) in [(390, 844), (1024, 768), (1280, 800), (1440, 900), (360, 640), (667, 375), (768, 1024)]:
         c, p = new(b, w, h)
         p.click("#btnPause"); adv(p, 40)
-        no_overflow(p, f"{w}x{h} step 1")
-        small = p.evaluate(TAP_JS); check(not small, f"{w}x{h} tap targets {small}")
-        bad = p.evaluate(CONTRAST_JS); check(not bad, f"{w}x{h} contrast {bad}")
-        p.click("#btnGo"); adv(p, 40); no_overflow(p, f"{w}x{h} step 2 (play-time badge)")
-        check_centers(p, f"{w}x{h}")
+        audit(p, f"{w}x{h} step 1", "step")
+        px = clock_px(p)
+        if (w, h) == (390, 844):
+            check(112 <= px <= 126, f"phone portrait clock is about 118px (got {px:.1f})")
+        if (w, h) in ((1280, 800), (1440, 900)):
+            check(145 <= px <= 155, f"{w}x{h} clock stays near 150px (got {px:.1f})")
+        p.click("#btnGo"); adv(p, 40); audit(p, f"{w}x{h} step 2", "step")
         p.click("#btnGo"); adv(p, 0.4); p.click("#btnGo"); adv(p, 0.4); p.click("#btnGo"); adv(p, 0.4)
-        no_overflow(p, f"{w}x{h} reward")
-        small = p.evaluate(TAP_JS); check(not small, f"{w}x{h} reward tap targets {small}")
-        bad = p.evaluate(CONTRAST_JS); check(not bad, f"{w}x{h} reward contrast {bad}")
+        audit(p, f"{w}x{h} reward", "reward")
+        if (w, h) == (1280, 800):
+            gap = p.evaluate("""() => {
+              const a = document.getElementById('rewardPlay').getBoundingClientRect();
+              const b = document.getElementById('btnContinue').getBoundingClientRect();
+              return Math.round(b.top - a.bottom);
+            }""")
+            check(0 <= gap <= 40, f"1280x800 no empty band between the play pill and the button (gap {gap}px)")
         p.click("#btnContinue"); adv(p, 0.4)
-        no_overflow(p, f"{w}x{h} last step")
+        audit(p, f"{w}x{h} last step", "step")
         p.click("#btnGo"); adv(p, 0.4)
-        no_overflow(p, f"{w}x{h} final")
+        audit(p, f"{w}x{h} final", "final")
         allmsgs += p.msgs; c.close()
 
     # ------------------------------------------------------ reduced motion

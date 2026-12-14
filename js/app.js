@@ -9,16 +9,13 @@ const $ = (id) => document.getElementById(id);
 const el = {
   page: $('page'), card: $('card'), stations: $('stations'), rail: document.querySelector('.rail'), railFill: $('railFill'),
   gear: $('openSettings'),
-  dayNameBar: $('dayNameBar'), dayNameCard: $('dayNameCard'), dayClockBar: $('dayClockBar'), dayClockCard: $('dayClockCard'),
-  eyebrow: $('stepEyebrow'), title: $('stepTitle'),
-  clock: $('clock'), clockSub: $('clockSub'), pills: $('pills'), bar: $('bar'), barFill: $('barFill'),
-  barSun: $('barSun'), tickLeft: $('tickLeft'), tickRight: $('tickRight'),
+  dayNameCard: $('dayNameCard'), dayClockCard: $('dayClockCard'),
+  title: $('stepTitle'), bank: $('bankPill'), bankText: $('bankText'), bankStar: $('bankStar'),
+  clock: $('clock'), bar: $('bar'), barFill: $('barFill'), barSun: $('barSun'),
   back: $('btnBack'), pause: $('btnPause'), go: $('btnGo'),
-  rewardTitle: $('rewardTitle'), goldStars: $('goldStars'), rewardTimes: $('rewardTimes'),
-  savedPill: $('savedPill'), rewardAvail: $('rewardAvail'),
+  rewardTiles: $('rewardTiles'), rewardPlay: $('rewardPlay'),
   again: $('btnAgain'), cont: $('btnContinue'), byeAgain: $('btnByeAgain'),
-  finalPlay: $('finalPlay'), finalTimes: $('finalTimes'),
-  confetti: $('confetti'),
+  finalPlay: $('finalPlay'), finalTiles: $('finalTiles'),
   overlay: $('overlay'), scrim: $('scrim'), sheet: $('sheet'), close: $('btnClose'),
   tabTarget: $('tabTarget'), tabTotal: $('tabTotal'), targetBlock: $('targetBlock'),
   targetTime: $('targetTime'), targetMinus: $('targetMinus'), targetPlus: $('targetPlus'),
@@ -50,26 +47,10 @@ el.close.innerHTML = A.icon('close', 24);
 el.targetMinus.innerHTML = `${A.icon('minus', 18)}5`;
 el.targetPlus.innerHTML = `${A.icon('plus', 18)}5`;
 el.apply.innerHTML = `${A.icon('check', 24, 3.4)}Zastosuj i start`;
-el.again.innerHTML = `${A.icon('again', 22, 2.4)}Zacznij od nowa`;
-el.byeAgain.innerHTML = `${A.icon('again', 22, 2.4)}Zacznij od nowa`;
+el.again.innerHTML = `${A.icon('again', 20, 2.6)}Od nowa`;
+el.byeAgain.innerHTML = `${A.icon('again', 20, 2.6)}Od nowa`;
 el.barSun.innerHTML = A.sunMarker(44);
-buildConfetti();
-
-function buildConfetti() {
-  const colors = ['#E9775A', '#F2B544', '#6FB7D6', '#7DBE96', '#9C7BD6', '#FFF6E9'];
-  let html = '';
-  for (let i = 0; i < 18; i++) {
-    const color = colors[i % colors.length];
-    const left = (i * 17 + 4) % 96;
-    const top = (i * 19 + 6) % 78;
-    const delay = -((i % 6) * 0.45);
-    const round = i % 3 === 2;
-    const w = round ? 8 : 11;
-    const h = round ? 8 : 6;
-    html += `<i style="left:${left}%;top:${top}%;width:${w}px;height:${h}px;background:${color};border-radius:${round ? '50%' : '2px'};animation-delay:${delay}s"></i>`;
-  }
-  el.confetti.innerHTML = html;
-}
+el.bankStar.innerHTML = A.icon('star', 16);
 
 // Scenes: one stacked layer per illustration + the reward, cross-faded via .on.
 // `tidy` is one step but three scenes (tidy_bed / tidy_hair / tidy_backpack).
@@ -232,75 +213,100 @@ function buildStations(order) {
   });
 }
 
-/** Two lines for the long tidy name; every other pill stays one line. */
-function stationLabel(def) {
-  if (def.id !== 'tidy') return def.short;
-  const cut = def.short.lastIndexOf(', ');
-  if (cut < 0) return def.short;
-  return `${def.short.slice(0, cut + 1)}<br>${def.short.slice(cut + 2)}`;
+/** "4 minuty 30 sekund" / "6 minut" / "0 sekund". */
+function spokenLong(totalSeconds) {
+  const s = Math.max(0, Math.round(totalSeconds));
+  const m = Math.floor(s / 60);
+  const sec = s % 60;
+  const word = (n, one, few, many) => {
+    const abs = Math.abs(n);
+    const mod10 = abs % 10;
+    const mod100 = abs % 100;
+    if (abs === 1) return one;
+    if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few;
+    return many;
+  };
+  const minutes = `${m} ${word(m, 'minuta', 'minuty', 'minut')}`;
+  const seconds = `${sec} ${word(sec, 'sekunda', 'sekundy', 'sekund')}`;
+  if (m === 0) return seconds;
+  if (sec === 0) return minutes;
+  return `${minutes} ${seconds}`;
+}
+
+/** "4 min 12 s", including a zero seconds field, for tile aria-labels. */
+function spokenShort(totalSeconds) {
+  const s = Math.max(0, Math.round(totalSeconds));
+  return `${Math.floor(s / 60)} min ${s % 60} s`;
 }
 
 function renderStations(d) {
   once('order', session.order.join(), () => { buildStations(session.order); cache.stationKeys = ''; });
   d.stations.forEach((st, i) => {
     const b = stationEls[i];
-    const took = st.elapsedSeconds == null ? '' : T.formatShort(st.elapsedSeconds);
-    const key = `${st.id}|${st.state}|${st.action}|${took}`;
+    const key = `${st.id}|${st.state}|${st.action}`;
     if (b.dataset.key === key) return;
     b.dataset.key = key;
     b.className = `st ${st.state}`;
-    const time = st.state === 'done' && took ? `<span class="took">${took}</span>` : '';
-    const inner = st.state === 'done' ? `${A.icon('check', 16, 3.2)}${time}` : st.state === 'active' ? A.bearMini(42) : A.icon(st.def.icon, 24, 2.2);
-    const stateWord = st.state === 'done' ? `zrobione, czas ${took}` : st.state === 'active' ? 'teraz' : 'następny';
-    b.innerHTML = `<span class="dot">${inner}</span><span class="lb">${stationLabel(st.def)}</span>`;
+    const mark = st.state === 'done'
+      ? `<span class="chk">${A.icon('check', 12, 3.2)}</span>`
+      : '';
+    const stateWord = st.state === 'done' ? 'zrobione' : st.state === 'active' ? 'teraz' : 'następny';
+    b.innerHTML = `<span class="face">${A.bearIcon(st.id, `s${i}`)}${mark}</span><span class="lb">${st.def.short}</span>`;
     b.setAttribute('aria-label', `${st.def.name} – ${stateWord}`);
     b.setAttribute('aria-disabled', st.action === 'none' ? 'true' : 'false');
     if (st.state === 'active') b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
   });
   const n = d.stations.length;
-  const pos = d.done ? n - 1 : d.reward ? n - 2 : d.index;
-  const w = d.done ? 100 : (pos / (n - 1)) * 100;
+  const pos = d.index;
+  const w = (pos / (n - 1)) * 100;
   const inset = 50 / n;
   el.rail.style.left = `${inset}%`;
   el.rail.style.right = `${inset}%`;
   el.railFill.style.width = `${w.toFixed(1)}%`;
 }
 
-function timesListHtml(steps) {
-  const rows = steps.map((st) => {
-    const star = st.under ? `<span class="star" title="Szybciej niż plan">${A.icon('star', 12)}</span>` : '';
-    return `<li><span class="tn">${st.def.name}</span><span class="tt">${T.formatShort(st.elapsed)}<small> / ${T.formatShort(st.planned)}</small>${star}</span></li>`;
+function tileAria(step, upcoming) {
+  if (upcoming) return `${step.def.name}: następny krok, ${spokenShort(step.planned)}`;
+  const pace = step.elapsed < step.planned ? 'szybciej niż plan' : step.elapsed === step.planned ? 'w planie' : 'dłużej niż plan';
+  return `${step.def.name}: zrobione w ${spokenShort(step.elapsed)}, ${pace} ${spokenShort(step.planned)}`;
+}
+
+function tileHtml(step, prefix, upcoming) {
+  const star = !upcoming && step.under ? A.miniStar(22) : '';
+  const badge = upcoming
+    ? `<span class="nxt">${A.icon('fwd', 12, 3.2)}</span>`
+    : `<span class="chk">${A.icon('check', 12, 3.2)}</span>`;
+  const seconds = upcoming ? step.planned : step.elapsed;
+  return `<div class="tile${upcoming ? ' next' : ''}" role="listitem" aria-label="${tileAria(step, upcoming)}">${star}<span class="face">${A.bearIcon(step.def.id, prefix)}${badge}</span><span class="t">${T.formatShort(seconds)}</span><span class="lb">${step.def.short}</span></div>`;
+}
+
+/** One tile per step in the current order. The last step is "next" until it is done. */
+function tilesHtml(d, prefix) {
+  const done = new Map(d.completed.map((step) => [step.id, step]));
+  return session.order.map((id, i) => {
+    const step = done.get(id);
+    if (step) return tileHtml(step, `${prefix}${i}`, false);
+    return tileHtml({ def: T.STEP_DEFS[id], planned: session.base[i], elapsed: 0, under: false }, `${prefix}${i}`, true);
   }).join('');
-  const total = steps.reduce((acc, st) => acc + st.elapsed, 0);
-  return `${rows}<li class="tot"><span class="tn">Razem</span><span class="tt">${T.formatShort(total)}</span></li>`;
 }
 
-function playPillHtml(seconds) {
-  const clock = T.formatClock(seconds);
-  const text = T.playTimeText(seconds).replace(clock, `<b>${clock}</b>`);
-  return `<span class="s">${A.icon('star', 22)}</span><span>${text}</span>`;
-}
-
-function renderPills(d) {
-  const parts = [];
-  parts.push(`<span class="chipb"><span class="s">${A.icon('star', 14)}</span>${T.playBankLabel(d.playSeconds)}</span>`);
-  if (d.overtime) {
-    parts.push(`<span class="chipb over"><span class="s">${A.icon('clock', 14, 2.6)}</span>Czas minął – dokończ spokojnie</span>`);
-  }
-  const html = parts.join('');
-  once('pills', html, () => { el.pills.innerHTML = html; });
+function playHtml(seconds, prefix, stacked) {
+  const num = `<div class="num"><sup>+</sup>${T.formatShort(seconds)}</div>`;
+  const cap = `<div class="cap">na zabawę</div>`;
+  const text = stacked ? `<div>${num}${cap}</div>` : `${num}${cap}`;
+  return `<span class="ic">${A.bearIcon('play', prefix)}</span>${text}`;
 }
 
 function renderGo(d) {
-  const earn = T.playEarnLabel(d.earnNow);
-  const key = `${d.isLast}|${earn}`;
-  once('go', key, () => {
+  once('go', d.isLast ? 'last' : 'step', () => {
     if (d.isLast) {
       el.go.className = 'btn go fin';
-      el.go.innerHTML = `<b>Wychodzimy!${A.icon('check', 24, 3.4)}</b>${earn ? `<small>${earn}</small>` : ''}`;
+      el.go.innerHTML = 'Wychodzimy!';
+      el.go.setAttribute('aria-label', 'Wychodzimy!');
     } else {
       el.go.className = 'btn go';
-      el.go.innerHTML = `<b>${A.icon('check', 23, 3.4)}Gotowe!</b>${earn ? `<small>${earn}</small>` : ''}`;
+      el.go.innerHTML = `${A.icon('check', 30, 3.4)}Gotowe!`;
+      el.go.setAttribute('aria-label', 'Gotowe!');
     }
   });
 }
@@ -308,7 +314,7 @@ function renderGo(d) {
 function renderPause(d) {
   const mode = d.running ? 'pause' : d.ready ? 'start' : 'resume';
   once('pause', mode, () => {
-    el.pause.innerHTML = d.running ? `${A.icon('pause', 22)}Pauza` : `${A.icon('play', 22)}${d.ready ? 'Start' : 'Dalej'}`;
+    el.pause.innerHTML = d.running ? A.icon('pause', 26, 3.2) : A.icon('play', 26);
     el.pause.setAttribute('aria-label', d.running ? 'Pauza' : d.ready ? 'Start' : 'Wznów');
   });
 }
@@ -316,29 +322,22 @@ function renderPause(d) {
 function renderReward(d) {
   const last = d.lastDef;
   const budget = d.leavingSeconds;
-  const carried = d.completed;
-  const key = `${session.order.join()}|${d.playSeconds}|${budget}|${last.id}|${carried.map((s) => s.elapsed).join()}`;
+  const key = `${session.order.join()}|${d.playSeconds}|${budget}|${d.completed.map((s) => `${s.id}:${s.elapsed}:${s.under}`).join()}`;
   once('reward', key, () => {
-    setText(el.rewardTitle, T.rewardTitle(carried.length));
-    el.goldStars.style.setProperty('--gl-inset', `${(50 / Math.max(1, carried.length)).toFixed(2)}%`);
-    el.goldStars.innerHTML = carried.map((st) =>
-      `<div class="gs" role="listitem"><span class="tw tb">${A.goldStar(64)}</span><span class="lb">${st.def.short}</span></div>`).join('');
-    el.goldStars.setAttribute('aria-label', `Zrobione: ${carried.map((st) => st.def.name).join(', ')}`);
-    el.rewardTimes.innerHTML = timesListHtml(carried);
-    el.savedPill.innerHTML = playPillHtml(d.playSeconds);
-    const budgetClock = T.formatClock(budget);
-    const budgetHtml = T.rewardBudgetText(budget, last.name).replace(budgetClock, `<b>${budgetClock}</b>`);
-    el.rewardAvail.innerHTML = `<span class="s">${A.icon(last.icon, 22, 2.2)}</span><span>${budgetHtml}</span>`;
-    el.cont.innerHTML = `<b>Czas na ${last.name} →</b><small>${budgetClock}</small>`;
-    el.cont.setAttribute('aria-label', `Czas na ${last.name}, zostało ${budgetClock}`);
+    el.rewardTiles.innerHTML = tilesHtml(d, 'r');
+    el.rewardPlay.innerHTML = playHtml(d.playSeconds, 'rp', false);
+    el.rewardPlay.setAttribute('aria-label', `Czas na zabawę: ${spokenLong(d.playSeconds)}`);
+    el.cont.innerHTML = `<span class="ico">${A.bearIcon(last.id, 'cta')}</span><span class="nm">${last.name}</span><span class="tm">${T.formatShort(budget)}</span>${A.icon('fwd', 28, 3)}`;
+    el.cont.setAttribute('aria-label', `${last.name}, ${spokenLong(budget)}`);
   });
 }
 
 function renderFinal(d) {
-  const key = `${d.playSeconds}|${d.completed.map((s) => `${s.id}:${s.elapsed}`).join('|')}`;
+  const key = `${session.order.join()}|${d.playSeconds}|${d.completed.map((s) => `${s.id}:${s.elapsed}:${s.under}`).join('|')}`;
   once('final', key, () => {
-    el.finalPlay.innerHTML = playPillHtml(d.playSeconds);
-    el.finalTimes.innerHTML = timesListHtml(d.completed);
+    el.finalTiles.innerHTML = tilesHtml(d, 'f');
+    el.finalPlay.innerHTML = playHtml(d.playSeconds, 'fp', true);
+    el.finalPlay.setAttribute('aria-label', `Czas na zabawę: ${spokenLong(d.playSeconds)}`);
   });
 }
 
@@ -348,9 +347,7 @@ function render() {
   const date = new Date(now);
   const day = T.dayName(date);
   const hm = T.formatWallClock(date);
-  setText(el.dayNameBar, day);
   setText(el.dayNameCard, day);
-  setText(el.dayClockBar, hm);
   setText(el.dayClockCard, hm);
   const d = T.describe(session, now);
 
@@ -366,7 +363,6 @@ function render() {
     node.classList.toggle('on', on);
     node.setAttribute('aria-hidden', on ? 'false' : 'true');
   }
-  if (!d.done) renderStations(d);
   if (d.reward) {
     renderReward(d);
     document.title = 'Brawo! · Poranny stoper';
@@ -378,20 +374,19 @@ function render() {
     return;
   }
 
-  setText(el.eyebrow, `Krok ${d.stepNumber} z ${d.stepCount}`);
+  renderStations(d);
   setText(el.title, d.def.name);
   const clock = T.formatClock(d.remaining);
   setText(el.clock, clock);
   el.clock.classList.toggle('over', d.overtime);
-  el.clock.setAttribute('aria-label', `Zostało ${Math.floor(d.remaining / 60)} min ${d.remaining % 60} s`);
-  setText(el.clockSub, `zostało z ${T.formatShort(d.total)}`);
-  renderPills(d);
+  el.clock.setAttribute('aria-label', d.overtime ? 'Czas minął, dokończ spokojnie' : `Zostało ${spokenLong(d.remaining)}`);
+  setText(el.bankText, `+${T.formatShort(d.playSeconds)}`);
+  el.bank.setAttribute('aria-label', `Czas na zabawę: ${spokenLong(d.playSeconds)}`);
   const pct = d.fraction * 100;
   el.barFill.style.width = `${pct.toFixed(2)}%`;
   el.barSun.style.left = `${pct.toFixed(2)}%`;
   el.bar.setAttribute('aria-valuenow', String(Math.round(pct)));
-  setText(el.tickLeft, `${T.formatShort(d.elapsedSeconds)} minęło`);
-  setText(el.tickRight, `z ${T.formatShort(d.total)}`);
+  el.bar.setAttribute('aria-valuetext', `${Math.round(pct)} procent`);
   el.back.disabled = d.index === 0;
   renderPause(d);
   renderGo(d);

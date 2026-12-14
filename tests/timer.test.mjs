@@ -40,7 +40,7 @@ test('default step order and labels', () => {
   assert.equal(T.STEP_DEFS.dress.name, 'Ubieranie się');
   assert.equal(T.STEP_DEFS.dress.short, 'Ubieranie');
   assert.equal(T.STEP_DEFS.tidy.name, T.TIDY_LABEL);
-  assert.equal(T.STEP_DEFS.tidy.short, T.TIDY_LABEL);
+  assert.equal(T.STEP_DEFS.tidy.short, 'Plecak');
   assert.equal(T.STEP_DEFS.tidy.icon, 'tidy');
   assert.equal(T.STEP_DEFS.jacket.name, 'Kurtka i czapka');
   assert.equal(T.STEP_DEFS.jacket.short, 'Kurtka');
@@ -750,6 +750,8 @@ test('completed steps record the time actually taken against their own plan', ()
   assert.equal(d2.completed[1].elapsed, 200);
   assert.equal(d2.completed[1].planned, 180);
   assert.equal(d2.completed[1].under, false);
+  const exact = finishAfter(session([1, 1, 1, 1, 1]), 60, T0);
+  assert.equal(T.describe(exact.s, exact.now).completed[0].under, true, 'on time still earns a star');
   assert.equal(d2.playSeconds, 600 - 90);
   assert.equal(d2.totalElapsed, 290);
 });

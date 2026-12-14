@@ -9,6 +9,7 @@ js/timer.js       pure state/math (wall-clock timestamps, play-time bank, splits
 js/storage.js     settings schema, validation, localStorage load/save (injectable storage)
 js/art.js         GENERATED: Marek's SVG scenes/icons verbatim (tools/extract_art.py)
 art/routine/      source SVGs for the tidy step (bed, hair, backpack)
+art/icons/        source SVGs for the round bear icons (dress, breakfast, teeth, backpack, jacket, play)
 js/app.js         DOM wiring, settings sheet, chime, wake lock
 tests/timer.test.mjs   unit tests:  node --test tests/timer.test.mjs
 tests/e2e_smoke.py     Playwright smoke test (needs: python3 -m http.server 8765)
@@ -19,9 +20,13 @@ Run locally: `python3 -m http.server 8080` and open http://localhost:8080.
 
 Default step order (29 min): Ubieranie się (6) → Śniadanie (8) → Mycie zębów (3) → Łóżko, włosy, plecak (8) → Kurtka i czapka (4). Quick totals are 25, 30, 35 and 40 minutes. An automatic split (a quick total, or "Do godziny") keeps Kurtka i czapka at 4 minutes and shares the rest by weight. The tidy step is one countdown; the bear crossfades through `tidy_bed`, `tidy_hair` and `tidy_backpack` at each third of that step's own planned time (no animation when `prefers-reduced-motion` is set). The visible name is `TIDY_LABEL` in `js/timer.js`.
 
-The day pill shows the weekday and the device-local clock (`HH:MM`), updating on the minute. A finished station pill shows how long that step actually ran (`M:SS`).
+The day pill sits on the illustration and shows the weekday and the device-local clock (`HH:MM`), updating on the minute.
 
-Play time (see header of `js/timer.js`): each step counts only its own planned duration. Seconds left when a step is finished are added to **Czas na zabawę** and are not given to the next step. The bank is the sum of those leftovers, shown on the step screen and on both confetti screens (`Zarobiliście MM:SS na zabawę!`). Overtime does not change the bank: a step that runs out earns nothing, and time already saved is never subtracted. Finishing the step before the last one opens the first celebration (bank so far, plus how long the last step itself will take). Finishing the last step adds its leftover too and opens `Wychodzimy! Miłego dnia!` with the bear in jacket and hat, every step's time, and the full play-time total.
+The step screen is one big countdown (`MM:SS`, about 118 px on a phone and 150 px on a desktop) with a sun on the progress bar. The station bar is five bear icons with the short names `Ubieranie`, `Śniadanie`, `Zęby`, `Plecak`, `Kurtka`. `Plecak` is only the short label: the step title and its aria-label stay `Łóżko, włosy, plecak`. A finished icon gets a green check. Elapsed times are not drawn on the icons. Saved play time is a small pill beside the title (`★ +4:30`). Back and pause are icon buttons; the primary button is `Gotowe!`, or `Wychodzimy!` on the last step, with no subtitle.
+
+Play time (see header of `js/timer.js`): each step counts only its own planned duration. Seconds left when a step is finished are added to **Czas na zabawę** and are not given to the next step. The bank is the sum of those leftovers. Overtime does not change the bank: a step that runs out earns nothing, and time already saved is never subtracted. Finishing the step before the last one opens `Brawo!`: five tiles (a star when the step finished on time or faster; the last step dimmed, with its planned time), the bank as `+M:SS na zabawę`, and a button named for whatever step is actually last. Finishing that step opens `Wychodzimy!` with the same five tiles, no further button, and a larger play-time total. Both celebrations show the cheering bear. Confetti in that scene animates only when motion is allowed.
+
+To replace a bear icon, edit the matching file in `art/icons/` and regenerate with `tools/extract_art.py`. `bearIcon(stepId, prefix)` in `js/art.js` maps `tidy` to the backpack icon and rewrites clip-path ids so the same bear can appear more than once.
 
 While a morning is in progress, settings can reorder only the steps that have not started. Completed steps and the current step stay put, and applying that reorder does not reset the clock, the play-time bank, or the recorded durations.
 

@@ -44,7 +44,7 @@ export const STEP_DEFS = {
   breakfast: { id: 'breakfast', name: 'Śniadanie', short: 'Śniadanie', icon: 'mug', weight: 8 },
   teeth: { id: 'teeth', name: 'Mycie zębów', short: 'Zęby', icon: 'brush', weight: 3 },
   dress: { id: 'dress', name: 'Ubieranie się', short: 'Ubieranie', icon: 'shirt', weight: 6 },
-  tidy: { id: 'tidy', name: TIDY_LABEL, short: TIDY_LABEL, icon: 'tidy', weight: 8 },
+  tidy: { id: 'tidy', name: TIDY_LABEL, short: 'Plecak', icon: 'tidy', weight: 8 },
   jacket: { id: 'jacket', name: 'Kurtka i czapka', short: 'Kurtka', icon: 'hat', weight: 4 },
 };
 
@@ -528,7 +528,7 @@ export function elapsedSecondsOf(ms) {
 
 /**
  * Completed steps in order, with the time they took and their own planned
- * time. `under` is a star: finished strictly faster than that plan.
+ * time. `under` is a star: finished on time or faster than that plan.
  * `earned` is the play time that step added to the bank (0 on overtime).
  */
 export function completedSteps(s) {
@@ -537,7 +537,7 @@ export function completedSteps(s) {
     const planned = s.base[i];
     const elapsed = elapsedSecondsOf(h.elapsedMs);
     const earned = Math.max(0, h.earned || 0);
-    return { id, def: STEP_DEFS[id], elapsed, planned, earned, under: elapsed < planned };
+    return { id, def: STEP_DEFS[id], elapsed, planned, earned, under: elapsed <= planned };
   });
 }
 
@@ -598,7 +598,7 @@ export function describe(s, now) {
     stepNumber: i + 1,
     stepCount: n,
     def,
-    sceneId: done ? 'jacket' : reward ? 'reward' : (def.id === 'tidy' ? tidySceneFor(s, now) : def.id),
+    sceneId: done || reward ? 'reward' : (def.id === 'tidy' ? tidySceneFor(s, now) : def.id),
     isLast: onLastStep,
     ready: isReady(s),
     running: isRunning(s),
