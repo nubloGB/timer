@@ -51,7 +51,7 @@ def confetti_on(p):
       return scene.querySelectorAll('.conf').length > 8;
     }""")
 def clipped_labels(p):
-    return p.evaluate("""() => [...document.querySelectorAll('.st .lb, .tile .lb, #stepTitle')]
+    return p.evaluate("""() => [...document.querySelectorAll('.st .lb, .st .took, .tile .lb, #stepTitle')]
       .filter(e => e.getClientRects().length && e.scrollWidth > e.clientWidth + 1)
       .map(e => e.textContent.trim())""")
 def clock_px(p):
@@ -116,9 +116,12 @@ with sync_playwright() as pw:
     gos(p)  # complete step 1 with 04:00 left -> +04:00 play time; running time 2:00
     check(txt(p, "#stepTitle") == "Śniadanie", "advanced to step 2")
     check(station_states(p) == ["done", "active", "next", "next", "next"], f"stations {station_states(p)}")
-    check(p.locator("#stations .took").count() == 0, "station icons do not show elapsed time")
+    check(p.locator("#stations .took").count() == 5, "every station reserves a time line")
+    check(p.inner_text("#stations .st.done .took") == "2:00", "done station shows the time it took")
+    check("under" in (p.get_attribute("#stations .st.done .took", "class") or ""), "on-time station time is green")
+    check(p.eval_on_selector_all("#stations .st:not(.done) .took", "e=>e.map(x=>x.textContent)") == ["", "", "", ""], "current and upcoming stations show no time")
     check(p.locator("#stations .st.done .chk").count() == 1, "done station has a green check")
-    check(p.get_attribute("#stations .st.done", "aria-label") == "Ubieranie się – zrobione", "done aria has no elapsed time")
+    check(p.get_attribute("#stations .st.done", "aria-label") == "Ubieranie się – zrobione w 2 min 0 s", "done aria includes the elapsed time")
     check(clock(p) == "08:00", f"step 2 keeps its own 8:00 (got {clock(p)})")
     check(txt(p, "#bankText") == "+4:00", f"bank shows the 4:00 just earned (got {txt(p, '#bankText')})")
     check("z kroku" not in txt(p, "#page") and "Reszta czasu" not in txt(p, "#page"), "carry chips are gone")
@@ -170,8 +173,8 @@ with sync_playwright() as pw:
     check(p.is_visible("#bye") and p.is_hidden("#reward") and p.is_hidden("#btnContinue"), "final celebration has no continue button")
     check(txt(p, "#byeTitle") == "Wychodzimy!", f"final title (got {txt(p, '#byeTitle')})")
     check(scene(p) == "reward", "cheering bear on the final screen")
-    final_play = txt(p, "#finalPlay")
-    check("+" in final_play and "na zabawę" in final_play and "Zarobiliście" not in final_play, f"final play time ({final_play})")
+    check(p.locator("#finalPlay").count() == 0 and "na zabawę" not in txt(p, "#bye"), "final screen has no play-time block")
+    check("na zabawę" in txt(p, "#rewardPlay"), "the mid celebration still shows play time")
     final_labels = p.eval_on_selector_all("#finalTiles .tile .lb", "e=>e.map(x=>x.textContent)")
     check(p.locator("#finalTiles .tile").count() == 5 and final_labels == LABELS, f"final lists every step ({final_labels})")
     check(p.locator("#finalTiles .star").count() == 5, "every on-time step has a star")
@@ -314,7 +317,7 @@ with sync_playwright() as pw:
     c, p = new(b)
     p.click("#btnPause"); adv(p, 30)
     p.click("#btnGo"); adv(p, 0.5)
-    check(p.locator("#stations .st.done .chk").count() == 1 and p.locator("#stations .took").count() == 0, "completed station shows a check, not a duration")
+    check(p.locator("#stations .st.done .chk").count() == 1 and p.inner_text("#stations .st.done .took") != "", "completed station shows a check and its duration")
     before = clock(p)
     p.click("#openSettings")
     check(p.is_disabled("li[data-id=dress] [data-act=up]") and p.is_disabled("li[data-id=dress] [data-act=down]"), "done step arrows locked")
@@ -356,12 +359,33 @@ with sync_playwright() as pw:
         if kind == "step":
             small = p.evaluate(TAP_JS); check(not small, f"{label} tap targets {small}")
             bad = p.evaluate(CONTRAST_JS); check(not bad, f"{label} contrast {bad}")
+            sep = p.evaluate("""() => {
+              const route = document.getElementById('route').getBoundingClientRect();
+              const title = document.getElementById('stepTitle').getBoundingClientRect();
+              return Math.round(title.top - route.bottom);
+            }""")
+            check(sep >= 0, f"{label} title clears the station bar ({sep}px)")
         elif kind == "reward":
             check(p.locator("#rewardTiles .tile").count() == 5, f"{label} five tiles")
             small = p.evaluate(TAP_JS); check(not small, f"{label} tap targets {small}")
             bad = p.evaluate(CONTRAST_JS); check(not bad, f"{label} contrast {bad}")
         elif kind == "final":
             check(p.locator("#finalTiles .tile").count() == 5 and p.is_hidden("#btnContinue"), f"{label} five tiles, no CTA")
+            check(p.locator("#finalPlay").count() == 0 and "na zabawę" not in txt(p, "#bye"), f"{label} final has no play-time block")
+
+    print("station times: green when on time, warm when over")
+    c, p = new(b, 844, 390)
+    p.click("#btnPause")
+    adv(p, 90); p.click("#btnGo"); p.wait_for_timeout(450)          # 1:30 of 6:00
+    adv(p, 8 * 60 + 30); p.click("#btnGo"); p.wait_for_timeout(450)  # 8:30 of 8:00
+    check(p.inner_text("#stations .st:nth-child(1) .took") == "1:30", "first station 1:30")
+    check("under" in (p.get_attribute("#stations .st:nth-child(1) .took", "class") or ""), "1:30 is on time")
+    check(p.inner_text("#stations .st:nth-child(2) .took") == "8:30", "second station 8:30")
+    check("over" in (p.get_attribute("#stations .st:nth-child(2) .took", "class") or ""), "8:30 ran long")
+    heights = p.eval_on_selector_all("#stations .took", "e=>e.map(x=>Math.round(x.getBoundingClientRect().height))")
+    check(len(set(heights)) == 1 and heights[0] >= 10, f"time line keeps one height ({heights})")
+    no_overflow(p, "844x390 two station times")
+    allmsgs += p.msgs; c.close()
 
     print("layout: 844x390 every step + reward + final, taps, contrast")
     c, p = new(b, 844, 390)

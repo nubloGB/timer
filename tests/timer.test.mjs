@@ -738,7 +738,10 @@ test('completed steps record the time actually taken against their own plan', ()
   const d = T.describe(r.s, r.now);
   assert.equal(d.stations[0].state, 'done');
   assert.equal(d.stations[0].elapsedSeconds, 90);
+  assert.equal(d.stations[0].planned, 600);
+  assert.equal(d.stations[0].under, true);
   assert.equal(d.stations[1].elapsedSeconds, null);
+  assert.equal(d.stations[1].under, false);
   assert.equal(d.completed[0].elapsed, 90);
   assert.equal(d.completed[0].planned, 600);
   assert.equal(d.completed[0].earned, 600 - 90);
@@ -750,6 +753,9 @@ test('completed steps record the time actually taken against their own plan', ()
   assert.equal(d2.completed[1].elapsed, 200);
   assert.equal(d2.completed[1].planned, 180);
   assert.equal(d2.completed[1].under, false);
+  assert.equal(d2.stations[1].state, 'done');
+  assert.equal(d2.stations[1].elapsedSeconds, 200);
+  assert.equal(d2.stations[1].under, false);
   const exact = finishAfter(session([1, 1, 1, 1, 1]), 60, T0);
   assert.equal(T.describe(exact.s, exact.now).completed[0].under, true, 'on time still earns a star');
   assert.equal(d2.playSeconds, 600 - 90);

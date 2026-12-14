@@ -15,7 +15,7 @@ const el = {
   back: $('btnBack'), pause: $('btnPause'), go: $('btnGo'),
   rewardTiles: $('rewardTiles'), rewardPlay: $('rewardPlay'),
   again: $('btnAgain'), cont: $('btnContinue'), byeAgain: $('btnByeAgain'),
-  finalPlay: $('finalPlay'), finalTiles: $('finalTiles'),
+  finalTiles: $('finalTiles'),
   overlay: $('overlay'), scrim: $('scrim'), sheet: $('sheet'), close: $('btnClose'),
   tabTarget: $('tabTarget'), tabTotal: $('tabTotal'), targetBlock: $('targetBlock'),
   targetTime: $('targetTime'), targetMinus: $('targetMinus'), targetPlus: $('targetPlus'),
@@ -243,15 +243,19 @@ function renderStations(d) {
   once('order', session.order.join(), () => { buildStations(session.order); cache.stationKeys = ''; });
   d.stations.forEach((st, i) => {
     const b = stationEls[i];
-    const key = `${st.id}|${st.state}|${st.action}`;
+    const took = st.state === 'done' && st.elapsedSeconds != null ? T.formatShort(st.elapsedSeconds) : '';
+    const tone = took ? (st.under ? 'under' : 'over') : '';
+    const key = `${st.id}|${st.state}|${st.action}|${took}|${tone}`;
     if (b.dataset.key === key) return;
     b.dataset.key = key;
     b.className = `st ${st.state}`;
     const mark = st.state === 'done'
       ? `<span class="chk">${A.icon('check', 12, 3.2)}</span>`
       : '';
-    const stateWord = st.state === 'done' ? 'zrobione' : st.state === 'active' ? 'teraz' : 'następny';
-    b.innerHTML = `<span class="face">${A.bearIcon(st.id, `s${i}`)}${mark}</span><span class="lb">${st.def.short}</span>`;
+    const stateWord = st.state === 'done' && took
+      ? `zrobione w ${spokenShort(st.elapsedSeconds)}`
+      : st.state === 'active' ? 'teraz' : 'następny';
+    b.innerHTML = `<span class="face">${A.bearIcon(st.id, `s${i}`)}${mark}</span><span class="meta"><span class="lb">${st.def.short}</span><span class="took${tone ? ` ${tone}` : ''}">${took}</span></span>`;
     b.setAttribute('aria-label', `${st.def.name} – ${stateWord}`);
     b.setAttribute('aria-disabled', st.action === 'none' ? 'true' : 'false');
     if (st.state === 'active') b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
@@ -333,11 +337,9 @@ function renderReward(d) {
 }
 
 function renderFinal(d) {
-  const key = `${session.order.join()}|${d.playSeconds}|${d.completed.map((s) => `${s.id}:${s.elapsed}:${s.under}`).join('|')}`;
+  const key = `${session.order.join()}|${d.completed.map((s) => `${s.id}:${s.elapsed}:${s.under}`).join('|')}`;
   once('final', key, () => {
     el.finalTiles.innerHTML = tilesHtml(d, 'f');
-    el.finalPlay.innerHTML = playHtml(d.playSeconds, 'fp', true);
-    el.finalPlay.setAttribute('aria-label', `Czas na zabawę: ${spokenLong(d.playSeconds)}`);
   });
 }
 

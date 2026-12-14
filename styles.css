@@ -111,6 +111,10 @@ button:focus-visible { outline: 3px solid #1D5AA6; outline-offset: 2px; }
     grid-template-rows: minmax(8rem, 1fr) auto;
     grid-template-areas: "card" "celebrate";
   }
+  /* Final has no play-time hero, so the heading and tiles share the lower half. */
+  .page[data-view="final"] {
+    grid-template-rows: minmax(0, 1.05fr) minmax(0, 1fr);
+  }
 }
 @media (min-aspect-ratio: 1/1) and (min-width: 1100px) {
   .page { padding: 1rem 1.4rem; }
@@ -182,7 +186,14 @@ button:focus-visible { outline: 3px solid #1D5AA6; outline-offset: 2px; }
   box-shadow: 0 0 0 .22rem #fff, 0 0 0 .4rem var(--coral);
 }
 .st.active { color: var(--ink); font-size: .82rem; }
+.st .meta { display: flex; flex-direction: column; align-items: center; max-width: 100%; min-width: 0; }
 .st .lb { max-width: 100%; text-align: center; line-height: 1.05; white-space: nowrap; }
+.st .took {
+  display: block; min-height: 1.05em; font-size: .85rem; font-weight: 900; line-height: 1.05;
+  font-variant-numeric: tabular-nums lining-nums; letter-spacing: -.02em; text-align: center;
+}
+.st .took.under { color: var(--green); }
+.st .took.over { color: var(--coral); }
 .chk, .nxt {
   position: absolute; right: -.15rem; bottom: -.15rem;
   width: 1.3rem; height: 1.3rem; border-radius: 50%;
@@ -294,10 +305,8 @@ h2 {
 }
 .play .num sup { font-size: .55em; vertical-align: .45em; margin-right: .04em; }
 .play .cap { font-size: 1.15rem; font-weight: 800; line-height: 1.1; }
-.celebrate.big .play > .ic { width: 5.2rem; height: 5.2rem; }
-.celebrate.big .play .num { font-size: 6rem; }
-.celebrate.big .play .cap { font-size: 1.5rem; }
-.celebrate.big .tile .face { width: 3.2rem; height: 3.2rem; }
+.celebrate.big { justify-content: center; gap: .9rem; }
+.celebrate.big .tile .face { width: 3.6rem; height: 3.6rem; }
 .cont {
   height: max(67px, 4.2rem); border-radius: 1.5rem; background: var(--coral); color: #fff;
   display: flex; align-items: center; justify-content: center; gap: .6rem;
@@ -318,6 +327,14 @@ h2 {
   .celebrate.big .play > .ic { width: 4.4rem; height: 4.4rem; }
   .celebrate.big .play .cap { font-size: 1.2rem; }
   .celebrate { justify-content: flex-start; gap: .4rem; }
+  .celebrate.big { justify-content: center; gap: .75rem; }
+  .celebrate.big .tile .face { width: 3.8rem; height: 3.8rem; }
+  .celebrate.big .tile .t { font-size: 2.4rem; }
+}
+/* Phone landscape is short: the reserved time line under each station needs the slack. */
+@media (min-aspect-ratio: 1/1) and (max-height: 430px) {
+  .body { gap: .32rem; }
+  .st { gap: .06rem; padding-top: .05rem; }
 }
 /* Short landscape: keep the celebration on one screen. */
 @media (min-aspect-ratio: 1/1) and (max-height: 380px) {

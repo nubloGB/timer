@@ -617,12 +617,19 @@ export function describe(s, now) {
     lastDef: STEP_DEFS[lastId],
     completed,
     totalElapsed: completed.reduce((acc, step) => acc + step.elapsed, 0),
-    stations: s.order.map((id, k) => ({
-      id,
-      def: STEP_DEFS[id],
-      state: stationState(s, k),
-      action: stationAction(s, k),
-      elapsedSeconds: k < s.history.length ? elapsedSecondsOf(s.history[k].elapsedMs) : null,
-    })),
+    stations: s.order.map((id, k) => {
+      const elapsedSeconds = k < s.history.length ? elapsedSecondsOf(s.history[k].elapsedMs) : null;
+      const planned = s.base[k];
+      return {
+        id,
+        def: STEP_DEFS[id],
+        state: stationState(s, k),
+        action: stationAction(s, k),
+        elapsedSeconds,
+        planned,
+        /** Same rule as a celebration star: on time or faster. */
+        under: elapsedSeconds != null && elapsedSeconds <= planned,
+      };
+    }),
   };
 }
