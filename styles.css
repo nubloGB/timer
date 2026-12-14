@@ -191,13 +191,16 @@ button:focus-visible { outline: 3px solid #1D5AA6; outline-offset: 2px; }
 }
 .st.done .dot {
   background: var(--green); border-color: #1F6240; color: #fff;
-  display: flex; flex-direction: column; gap: 0; line-height: 1;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 1px; line-height: 1; padding: 0;
 }
-.st.done .dot .ic { width: 16px; height: 16px; }
+.st.done .dot .ic { display: block; width: 16px; height: 16px; margin: 0; flex: none; }
 .st.done .took {
+  display: block; margin: 0; padding: 0; text-align: center; line-height: 1;
   font-size: 9px; font-weight: 900; letter-spacing: -0.04em;
   font-variant-numeric: tabular-nums lining-nums; color: #fff;
 }
+.st .lb { width: 100%; }
 .st.active .dot {
   width: max(58px, 3.625rem); height: max(58px, 3.625rem); margin-top: -.0625rem;
   background: #FFE9B4; border-color: var(--coral); box-shadow: 0 0 0 5px rgba(194,73,47,.18);
@@ -234,8 +237,6 @@ h1, .h1 { font-family: var(--font-head); font-weight: 700; font-size: 1.8rem; li
 
 .barwrap { padding: 0 1.375rem; }
 .bar { position: relative; height: 1.5rem; border-radius: .75rem; background: #F2D7BC; box-shadow: inset 0 2px 4px rgba(120,60,20,.15); }
-.bar .bz { position: absolute; right: 0; top: 0; bottom: 0; width: 0; border-radius: 0 .75rem .75rem 0;
-  background: repeating-linear-gradient(135deg, #FFE8A6 0 9px, #FFD66B 9px 18px); }
 .bar .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: .75rem; background: linear-gradient(90deg, #FFD08F, #F59A5B); }
 .sun { position: absolute; top: 50%; left: 0; transform: translate(-50%, -50%); filter: drop-shadow(0 2px 3px rgba(120,60,20,.35)); display: flex; }
 .sun svg { width: 2.75rem; height: 2.75rem; }

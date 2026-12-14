@@ -12,11 +12,12 @@ const el = {
   dayNameBar: $('dayNameBar'), dayNameCard: $('dayNameCard'), dayClockBar: $('dayClockBar'), dayClockCard: $('dayClockCard'),
   eyebrow: $('stepEyebrow'), title: $('stepTitle'),
   clock: $('clock'), clockSub: $('clockSub'), pills: $('pills'), bar: $('bar'), barFill: $('barFill'),
-  barBonus: $('barBonus'), barSun: $('barSun'), tickLeft: $('tickLeft'), tickRight: $('tickRight'),
+  barSun: $('barSun'), tickLeft: $('tickLeft'), tickRight: $('tickRight'),
   back: $('btnBack'), pause: $('btnPause'), go: $('btnGo'),
   rewardTitle: $('rewardTitle'), goldStars: $('goldStars'), rewardTimes: $('rewardTimes'),
   savedPill: $('savedPill'), rewardAvail: $('rewardAvail'),
-  again: $('btnAgain'), cont: $('btnContinue'), byeAgain: $('btnByeAgain'), finalTimes: $('finalTimes'),
+  again: $('btnAgain'), cont: $('btnContinue'), byeAgain: $('btnByeAgain'),
+  finalPlay: $('finalPlay'), finalTimes: $('finalTimes'),
   confetti: $('confetti'),
   overlay: $('overlay'), scrim: $('scrim'), sheet: $('sheet'), close: $('btnClose'),
   tabTarget: $('tabTarget'), tabTotal: $('tabTotal'), targetBlock: $('targetBlock'),
@@ -274,30 +275,32 @@ function timesListHtml(steps) {
   return `${rows}<li class="tot"><span class="tn">Razem</span><span class="tt">${T.formatShort(total)}</span></li>`;
 }
 
+function playPillHtml(seconds) {
+  const clock = T.formatClock(seconds);
+  const text = T.playTimeText(seconds).replace(clock, `<b>${clock}</b>`);
+  return `<span class="s">${A.icon('star', 22)}</span><span>${text}</span>`;
+}
+
 function renderPills(d) {
   const parts = [];
-  if (d.bonusIn > 0 && d.bonusFrom) {
-    parts.push(`<span class="chipb"><span class="s">${A.icon('star', 14)}</span>+${T.formatClock(d.bonusIn)} z kroku ${d.stepNumber - 1}</span>`);
-  }
+  parts.push(`<span class="chipb"><span class="s">${A.icon('star', 14)}</span>${T.playBankLabel(d.playSeconds)}</span>`);
   if (d.overtime) {
     parts.push(`<span class="chipb over"><span class="s">${A.icon('clock', 14, 2.6)}</span>Czas minął – dokończ spokojnie</span>`);
-  } else if (!d.isLast) {
-    parts.push(`<span class="chipb soft"><span class="s">${A.icon('fwd', 14, 3)}</span>Reszta czasu przejdzie do kroku ${d.nextStepNumber}</span>`);
   }
   const html = parts.join('');
   once('pills', html, () => { el.pills.innerHTML = html; });
 }
 
 function renderGo(d) {
-  const bonus = d.isLast ? '' : T.bonusAmountLabel(d.carryOn);
-  const key = `${d.isLast}|${bonus}|${d.nextStepNumber}`;
+  const earn = T.playEarnLabel(d.earnNow);
+  const key = `${d.isLast}|${earn}`;
   once('go', key, () => {
     if (d.isLast) {
       el.go.className = 'btn go fin';
-      el.go.innerHTML = `<b>Wychodzimy!${A.icon('check', 24, 3.4)}</b>`;
+      el.go.innerHTML = `<b>Wychodzimy!${A.icon('check', 24, 3.4)}</b>${earn ? `<small>${earn}</small>` : ''}`;
     } else {
       el.go.className = 'btn go';
-      el.go.innerHTML = `<b>${A.icon('check', 23, 3.4)}Gotowe!</b>${bonus ? `<small>${bonus} bonusu dla kroku ${d.nextStepNumber}</small>` : ''}`;
+      el.go.innerHTML = `<b>${A.icon('check', 23, 3.4)}Gotowe!</b>${earn ? `<small>${earn}</small>` : ''}`;
     }
   });
 }
@@ -314,7 +317,7 @@ function renderReward(d) {
   const last = d.lastDef;
   const budget = d.leavingSeconds;
   const carried = d.completed;
-  const key = `${session.order.join()}|${session.savedSeconds}|${budget}|${last.id}|${carried.map((s) => s.elapsed).join()}`;
+  const key = `${session.order.join()}|${d.playSeconds}|${budget}|${last.id}|${carried.map((s) => s.elapsed).join()}`;
   once('reward', key, () => {
     setText(el.rewardTitle, T.rewardTitle(carried.length));
     el.goldStars.style.setProperty('--gl-inset', `${(50 / Math.max(1, carried.length)).toFixed(2)}%`);
@@ -322,12 +325,7 @@ function renderReward(d) {
       `<div class="gs" role="listitem"><span class="tw tb">${A.goldStar(64)}</span><span class="lb">${st.def.short}</span></div>`).join('');
     el.goldStars.setAttribute('aria-label', `Zrobione: ${carried.map((st) => st.def.name).join(', ')}`);
     el.rewardTimes.innerHTML = timesListHtml(carried);
-    const saved = session.savedSeconds;
-    const text = T.savedTimeText(saved, session.order);
-    // bold the clock inside the sentence; step names are our own constants
-    const clock = T.formatClock(saved);
-    const html = saved > 0 ? text.replace(clock, `<b>${clock}</b>`) : text;
-    el.savedPill.innerHTML = `<span class="s">${A.icon('clock', 22, 2.4)}</span><span>${html}</span>`;
+    el.savedPill.innerHTML = playPillHtml(d.playSeconds);
     const budgetClock = T.formatClock(budget);
     const budgetHtml = T.rewardBudgetText(budget, last.name).replace(budgetClock, `<b>${budgetClock}</b>`);
     el.rewardAvail.innerHTML = `<span class="s">${A.icon(last.icon, 22, 2.2)}</span><span>${budgetHtml}</span>`;
@@ -337,8 +335,11 @@ function renderReward(d) {
 }
 
 function renderFinal(d) {
-  const key = d.completed.map((s) => `${s.id}:${s.elapsed}`).join('|');
-  once('final', key, () => { el.finalTimes.innerHTML = timesListHtml(d.completed); });
+  const key = `${d.playSeconds}|${d.completed.map((s) => `${s.id}:${s.elapsed}`).join('|')}`;
+  once('final', key, () => {
+    el.finalPlay.innerHTML = playPillHtml(d.playSeconds);
+    el.finalTimes.innerHTML = timesListHtml(d.completed);
+  });
 }
 
 let lastView = '';
@@ -388,10 +389,9 @@ function render() {
   const pct = d.fraction * 100;
   el.barFill.style.width = `${pct.toFixed(2)}%`;
   el.barSun.style.left = `${pct.toFixed(2)}%`;
-  el.barBonus.style.width = `${(d.bonusFraction * 100).toFixed(2)}%`;
   el.bar.setAttribute('aria-valuenow', String(Math.round(pct)));
   setText(el.tickLeft, `${T.formatShort(d.elapsedSeconds)} minęło`);
-  setText(el.tickRight, d.bonusIn > 0 ? `${T.formatShort(d.base)} + bonus` : `z ${T.formatShort(d.total)}`);
+  setText(el.tickRight, `z ${T.formatShort(d.total)}`);
   el.back.disabled = d.index === 0;
   renderPause(d);
   renderGo(d);

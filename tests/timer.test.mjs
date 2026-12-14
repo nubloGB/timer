@@ -53,11 +53,12 @@ test('formatting helpers', () => {
   assert.equal(T.formatClock(-5), '00:00');
   assert.equal(T.formatClock(4500), '75:00');
   assert.equal(T.formatShort(420), '7:00');
-  assert.equal(T.bonusAmountLabel(0), '');
-  assert.equal(T.bonusAmountLabel(45), '+0:45');
-  assert.equal(T.bonusAmountLabel(59), '+0:59');
-  assert.equal(T.bonusAmountLabel(60), '+1 min');
-  assert.equal(T.bonusAmountLabel(320), '+5 min');
+  assert.equal(T.playEarnLabel(0), '');
+  assert.equal(T.playEarnLabel(45), '+00:45 na zabawę');
+  assert.equal(T.playEarnLabel(252), '+04:12 na zabawę');
+  assert.equal(T.playBankLabel(252), 'Czas na zabawę: +04:12');
+  assert.equal(T.playTimeText(13 * 60 + 49), 'Zarobiliście 13:49 na zabawę!');
+  assert.equal(T.playTimeText(0), 'Zarobiliście 00:00 na zabawę!');
   assert.equal(T.formatTime(465), '07:45');
   assert.equal(T.formatTime(-5), '23:55');
   assert.equal(T.formatTime(1445), '00:05');
@@ -113,66 +114,61 @@ test('a step that runs out stays at 00:00 (overtime) and does not crash', () => 
   assert.ok(!T.isOvertime(s, T0 + 30 * SEC));
   assert.equal(T.progressFraction(s, T0 + 5 * MIN), 1);
   const next = T.completeStep(s, T0 + 5 * MIN);
-  assert.equal(next.bonusIn[1], 0, 'overtime carries nothing');
+  assert.equal(next.history[0].earned, 0, 'overtime earns no play time');
+  assert.equal(T.bankSeconds(next), 0);
+  assert.equal(T.totalSecondsAt(next), 60, 'the next step keeps its own minute');
   assert.equal(next.index, 1);
 });
 
-// --------------------------------------------------------------- rollover ----
+// ------------------------------------------------------------- play time ----
 
-test('step 1 finishing early carries the unused time to step 2 as bonus', () => {
+test('finishing early adds the leftover to play time and does not lengthen the next step', () => {
   const s = session([10, 3, 7, 5]);
-  const { s: s2, now } = finishAfter(s, 7 * 60, T0); // 3 min left
+  const { s: s2, now } = finishAfter(s, 7 * 60, T0); // 3 min left of 10
   assert.equal(s2.index, 1);
-  assert.equal(s2.bonusIn[1], 180);
-  assert.equal(T.totalSecondsAt(s2), 180 + 180);
-  assert.equal(T.remainingSecondsAt(s2, now), 360, 'step 2 starts with 3:00 + 3:00');
+  assert.equal(s2.history[0].earned, 180);
+  assert.equal(T.bankSeconds(s2), 180);
+  assert.equal(T.totalSecondsAt(s2), 180, 'step 2 is only its own 3:00');
+  assert.equal(T.remainingSecondsAt(s2, now), 180);
   assert.ok(T.isRunning(s2), 'next step keeps running');
 });
 
-test('worked example from the spec: 10 -> 7 min used, 3+3 -> 4 min used, 2 min pool', () => {
-  let s = session([10, 3, 7, 5]);
-  let r = finishAfter(s, 7 * 60, T0); // step 1: 3 min left -> bonus
-  s = r.s;
-  r = finishAfter(s, 4 * 60, r.now); // step 2: 6 min total, used 4, 2 left
-  s = r.s;
-  assert.equal(s.index, 2);
-  assert.equal(s.bonusIn[2], 120);
-  // net: base(10+3) - elapsed(7+4) = 2 min == carried into step 3
-  assert.equal(T.netSavedSeconds([600, 180], [420, 240]), 120);
-  assert.equal(s.bonusIn[2], T.netSavedSeconds([600, 180], [420, 240]));
-  // the 3 minutes of step 1 are NOT counted again on top
-  assert.notEqual(s.bonusIn[2], 180 + 120);
+test('each step earns on its own; leftovers are not folded together', () => {
+  let s = session([10, 3, 7, 5]); // 10, 3, 7, 8, 5
+  let r = finishAfter(s, 7 * 60, T0); // earn 3:00
+  r = finishAfter(r.s, 60, r.now); // step 2 is 3:00, used 1:00 -> earn 2:00
+  assert.equal(T.bankSeconds(r.s), 180 + 120);
+  assert.equal(T.totalSecondsAt(r.s), 7 * 60, 'step 3 did not receive the earlier leftovers');
+  assert.equal(r.s.history[0].earned + r.s.history[1].earned, T.bankSeconds(r.s));
 });
 
-test('no double counting before the last step; last step earns nothing', () => {
+test('play time accumulates through every step, including the last one', () => {
   // [10, 3, 7, 5] gains tidy (8) before the leaving step → 10, 3, 7, 8, 5
   let s = session([10, 3, 7, 5]);
-  let r = finishAfter(s, 6 * 60, T0); // left 4:00
-  r = finishAfter(r.s, 2 * 60, r.now); // total 3+4=7:00, used 2 -> left 5:00
-  assert.equal(r.s.bonusIn[2], 300);
-  r = finishAfter(r.s, 5 * 60, r.now); // total 7+5=12:00, used 5 -> left 7:00
-  assert.equal(r.s.status, 'active', 'tidy starts; the reward waits for the step before last');
+  let r = finishAfter(s, 6 * 60, T0); // 10:00 used 6 -> earn 4:00
+  assert.equal(T.bankSeconds(r.s), 240);
+  r = finishAfter(r.s, 60, r.now); // 3:00 used 1 -> earn 2:00
+  assert.equal(T.totalSecondsAt(r.s), 7 * 60);
+  r = finishAfter(r.s, 2 * 60, r.now); // 7:00 used 2 -> earn 5:00
   assert.equal(r.s.order[r.s.index], 'tidy');
-  assert.equal(r.s.bonusIn[3], 420);
-  r = finishAfter(r.s, 2 * 60, r.now); // tidy is 8+7=15:00, used 2 -> left 13:00
-  assert.equal(r.s.status, 'reward', 'the step before last opens the celebration');
+  assert.equal(T.totalSecondsAt(r.s), 8 * 60);
+  r = finishAfter(r.s, 3 * 60, r.now); // 8:00 used 3 -> earn 5:00
+  assert.equal(r.s.status, 'reward');
   assert.equal(r.s.index, 4);
   assert.equal(r.s.runningSince, null);
-  assert.equal(r.s.bonusIn[4], 780);
-  assert.equal(r.s.savedSeconds, 780);
-  assert.equal(T.netSavedSeconds([600, 180, 420, 480], [360, 120, 300, 120]), 780);
-  assert.equal(T.remainingSecondsAt(r.s, r.now + 5 * MIN), 5 * 60 + 780);
+  assert.equal(T.bankSeconds(r.s), 240 + 120 + 300 + 300);
+  assert.equal(T.remainingSecondsAt(r.s, r.now + 5 * MIN), 5 * 60, 'reward does not spend the last step');
   const last = T.continueFromReward(r.s, r.now + 5 * MIN);
-  assert.equal(last.status, 'active');
-  assert.equal(T.remainingSecondsAt(last, r.now + 5 * MIN), 5 * 60 + 780);
-  const end = T.completeStep(last, r.now + 7 * MIN);
+  assert.equal(T.remainingSecondsAt(last, r.now + 5 * MIN), 5 * 60);
+  const before = T.bankSeconds(last);
+  const end = T.completeStep(last, r.now + 7 * MIN); // used 2:00 of 5:00 -> earn 3:00
   assert.equal(end.status, 'done');
   assert.equal(T.describe(end, r.now + 7 * MIN).phase, 'final');
-  assert.equal(end.savedSeconds, 780, 'saved = time saved before the last step only');
-  assert.notEqual(end.savedSeconds, 780 + (5 * 60 + 780 - 120));
+  assert.equal(T.bankSeconds(end), before + 180);
+  assert.equal(T.playTimeText(T.bankSeconds(end)), `Zarobiliście ${T.formatClock(T.bankSeconds(end))} na zabawę!`);
 });
 
-test('last step: describe() carries nothing on and has no next step', () => {
+test('last step: describe() has no next step and only its own plan', () => {
   let s = session([10, 3, 7, 5]);
   let r = finishAfter(s, 60, T0);
   r = finishAfter(r.s, 30, r.now);
@@ -182,127 +178,116 @@ test('last step: describe() carries nothing on and has no next step', () => {
   const last = T.continueFromReward(r.s, r.now);
   const d = T.describe(last, r.now + 10 * SEC);
   assert.equal(d.isLast, true);
-  assert.equal(d.carryOn, 0);
+  assert.equal(d.earnNow, d.remaining);
   assert.equal(d.nextStepNumber, null);
   assert.equal(d.nextDef, null);
   assert.equal(d.stepNumber, 5);
   assert.equal(d.stepCount, 5);
   assert.equal(d.def.id, 'jacket');
-  assert.ok(d.bonusIn > 0, 'it still received a bonus from the previous step');
+  assert.equal(d.total, 5 * 60);
+  assert.ok(d.playSeconds > 0);
 });
 
-test('non-last steps describe the carry to the next step', () => {
+test('the button earns whatever is left on the current step', () => {
   const s = session([10, 3, 7, 5]);
   const d = T.describe(s, T0 + 4 * MIN);
   assert.equal(d.isLast, false);
-  assert.equal(d.carryOn, 360);
+  assert.equal(d.earnNow, 360);
+  assert.equal(d.playSeconds, 0);
   assert.equal(d.nextStepNumber, 2);
   assert.equal(d.nextDef.id, 'breakfast');
   assert.equal(d.remaining, 360);
+  assert.equal(T.playEarnLabel(d.earnNow), '+06:00 na zabawę');
 });
 
-test('overtime in the middle resets the pool (overtime is never a debt)', () => {
+test('overtime adds nothing and does not reduce play time already earned', () => {
   let s = session([10, 3, 7, 5]);
-  let r = finishAfter(s, 7 * 60, T0); // bonus 3:00
-  r = finishAfter(r.s, 9 * 60, r.now); // step 2: 6:00 available, used 9 -> 0 left
-  assert.equal(r.s.bonusIn[2], 0);
-  r = finishAfter(r.s, 4 * 60, r.now); // step 3: 7:00, used 4 -> 3:00 left, into tidy
-  assert.equal(r.s.bonusIn[3], 180);
-  r = finishAfter(r.s, 8 * 60, r.now); // tidy is 8:00 + 3:00, used 8:00 -> 3:00 left
-  assert.equal(r.s.status, 'reward');
-  assert.equal(r.s.bonusIn[4], 180);
-  const last = T.continueFromReward(r.s, r.now);
-  const end = T.completeStep(last, r.now + 60 * SEC);
-  assert.equal(end.status, 'done');
-  assert.equal(end.savedSeconds, 180);
+  let r = finishAfter(s, 7 * 60, T0); // earn 3:00
+  r = finishAfter(r.s, 9 * 60, r.now); // step 2 is 3:00, used 9 -> earn 0
+  assert.equal(r.s.history[1].earned, 0);
+  assert.equal(T.bankSeconds(r.s), 180, 'the bank stays at what step 1 earned');
+  assert.equal(T.totalSecondsAt(r.s), 7 * 60, 'the next step is not shortened');
+  r = finishAfter(r.s, 4 * 60, r.now); // 7:00 used 4 -> earn 3:00
+  assert.equal(T.bankSeconds(r.s), 180 + 180);
 });
 
-test('all steps used exactly their time -> saved 0', () => {
+test('steps used exactly on time earn nothing until a later leftover', () => {
   let s = session([10, 3, 7, 5]);
   let r = finishAfter(s, 600, T0);
   r = finishAfter(r.s, 180, r.now);
   r = finishAfter(r.s, 420, r.now);
-  r = finishAfter(r.s, 480, r.now); // tidy base, nothing carried
+  r = finishAfter(r.s, 480, r.now);
   assert.equal(r.s.status, 'reward');
-  assert.equal(r.s.savedSeconds, 0);
+  assert.equal(T.bankSeconds(r.s), 0);
   const last = T.continueFromReward(r.s, r.now);
-  const end = T.completeStep(last, r.now + 100 * SEC);
+  const end = T.completeStep(last, r.now + 100 * SEC); // 5:00 used 1:40 -> earn 3:20
   assert.equal(end.status, 'done');
-  assert.equal(end.savedSeconds, 0);
-  assert.equal(end.bonusIn[4], 0);
+  assert.equal(T.bankSeconds(end), 300 - 100);
 });
 
-test('pool equals the closed form (Lindley) and, without overtime, base-minus-elapsed', () => {
-  // deterministic pseudo-random generator
+test('play time is the sum of each step leftover; overtime contributes 0', () => {
   let seed = 12345;
   const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
   for (let trial = 0; trial < 300; trial++) {
     const minutes = [1 + Math.floor(rnd() * 20), 1 + Math.floor(rnd() * 8), 1 + Math.floor(rnd() * 15), 1 + Math.floor(rnd() * 12), 1 + Math.floor(rnd() * 10)];
     const n = minutes.length - 1;
     const base = minutes.slice(0, n).map((m) => m * 60);
-    const elapsed = base.map((b) => Math.floor(rnd() * (b * 1.6))); // sometimes overtime
+    const elapsed = base.map((b) => Math.floor(rnd() * (b * 1.6)));
     let s = session(minutes);
     let now = T0;
     for (let i = 0; i < n; i++) {
       now += elapsed[i] * SEC;
       s = T.completeStep(s, now);
     }
-    let pool = 0;
-    for (let i = 0; i < n; i++) pool = Math.max(0, base[i] - elapsed[i] + pool);
-    assert.equal(s.bonusIn[n], pool, `trial ${trial}`);
-    let carry = 0;
-    let anyOvertime = false;
-    for (let i = 0; i < n; i++) {
-      if (base[i] + carry <= elapsed[i]) anyOvertime = true;
-      carry = Math.max(0, base[i] + carry - elapsed[i]);
-    }
-    if (!anyOvertime) assert.equal(s.bonusIn[n], T.netSavedSeconds(base, elapsed), `trial ${trial} net`);
+    const bank = base.reduce((acc, b, i) => acc + Math.max(0, b - elapsed[i]), 0);
+    assert.equal(T.bankSeconds(s), bank, `trial ${trial}`);
     assert.equal(s.status, 'reward', `trial ${trial}`);
-    const last = T.continueFromReward(s, now);
-    const end = T.completeStep(last, now + 1 * SEC);
+    const lastBase = minutes[n] * 60;
+    const end = T.completeStep(T.continueFromReward(s, now), now + 1 * SEC);
     assert.equal(end.status, 'done');
-    assert.equal(end.savedSeconds, pool);
+    assert.equal(T.bankSeconds(end), bank + Math.max(0, lastBase - 1));
     assert.equal(T.describe(end, now + 1 * SEC).phase, 'final');
+    assert.ok(T.bankSeconds(end) >= T.bankSeconds(s));
   }
 });
 
-test('carry uses the displayed (rounded-up) seconds', () => {
+test('the bank uses the displayed (rounded-up) seconds', () => {
   const s = session([10, 3, 7, 5]);
-  // 7 min 0.4 s elapsed -> 179.6 s left -> the display shows 03:00 -> carry 180
+  // 7 min 0.4 s elapsed -> 179.6 s left -> the display shows 03:00 -> earn 180
   const r = T.completeStep(s, T0 + 7 * MIN + 400);
-  assert.equal(r.bonusIn[1], 180);
-  assert.equal(T.formatClock(r.bonusIn[1]), '03:00');
+  assert.equal(r.history[0].earned, 180);
+  assert.equal(T.formatClock(T.bankSeconds(r)), '03:00');
 });
 
 // --------------------------------------------------------------- reorder ----
 
-test('reordering changes which step is last (and what earns a bonus)', () => {
+test('reordering changes which step is last; every step still earns play time', () => {
   const order = ['jacket', 'teeth', 'breakfast', 'dress']; // dress is now last
   let s = session([5, 3, 10, 7], order);
   assert.ok(!T.isLastIndex(s));
   assert.equal(T.describe(s, T0).def.id, 'jacket');
   assert.equal(T.describe(s, T0).isLast, false);
   assert.equal(T.describe(s, T0).nextDef.id, 'teeth');
-  let r = finishAfter(s, 60, T0); // jacket: 4 min left -> bonus for teeth
-  assert.equal(r.s.bonusIn[1], 240);
+  let r = finishAfter(s, 60, T0); // jacket 5:00 used 1:00 -> earn 4:00
+  assert.equal(T.bankSeconds(r.s), 240);
+  assert.equal(T.totalSecondsAt(r.s), 3 * 60, 'teeth did not receive the leftover');
   r = finishAfter(r.s, 60, r.now);
   r = finishAfter(r.s, 60, r.now);
   assert.equal(r.s.status, 'reward', 'custom order still celebrates after the 3rd position');
   assert.equal(r.s.order[3], 'dress');
   assert.equal(T.describe(r.s, r.now).phase, 'reward');
   assert.equal(T.describe(r.s, r.now).lastDef.id, 'dress');
-  const carried = r.s.savedSeconds;
+  const earned = T.bankSeconds(r.s);
   const step4 = T.continueFromReward(r.s, r.now);
   const d = T.describe(step4, r.now);
   assert.equal(d.def.id, 'dress');
   assert.equal(d.isLast, true);
-  assert.equal(d.carryOn, 0);
-  assert.equal(d.bonusIn, carried);
-  // "Kurtka i czapka" no longer special: it already had a carry, and dress is the leaving step
+  assert.equal(d.total, 7 * 60);
+  assert.equal(d.playSeconds, earned);
   const end = T.completeStep(step4, r.now + 30 * SEC);
   assert.equal(end.status, 'done');
   assert.equal(T.describe(end, r.now + 30 * SEC).phase, 'final');
-  assert.equal(end.savedSeconds, carried);
+  assert.equal(T.bankSeconds(end), earned + (7 * 60 - 30));
 });
 
 test('moveStep swaps neighbours and ignores out-of-range moves', () => {
@@ -340,18 +325,19 @@ test('station states and taps', () => {
   assert.deepEqual(T.describe(back, T0 + 160 * SEC).stations.map((x) => x.state), ['done', 'active', 'next', 'next', 'next']);
 });
 
-test('goBack restores the previous step and discards the carry out of it', () => {
+test('goBack restores the previous step and removes the play time it earned', () => {
   let s = session([10, 3, 7, 5]);
-  const r = finishAfter(s, 7 * 60, T0); // carry 180 into step 2
+  const r = finishAfter(s, 7 * 60, T0); // earned 180
+  assert.equal(T.bankSeconds(r.s), 180);
   const t = r.now + 20 * SEC;
   const back = T.goBack(r.s, t);
   assert.equal(back.index, 0);
-  assert.equal(back.bonusIn[1], 0);
+  assert.equal(T.bankSeconds(back), 0);
   assert.equal(T.remainingSecondsAt(back, t), 180, 'step 1 resumes with the 3:00 it had left');
   assert.strictEqual(T.goBack(back, t), back, 'cannot go back before step 1');
-  // finishing again gives a consistent carry
-  const again = T.completeStep(back, t + 60 * SEC);
-  assert.equal(again.bonusIn[1], 120);
+  const again = T.completeStep(back, t + 60 * SEC); // 8:00 used of 10:00
+  assert.equal(T.bankSeconds(again), 120);
+  assert.equal(T.totalSecondsAt(again), 3 * 60);
 });
 
 test('completing the last step ends in the leaving state and is final', () => {
@@ -375,8 +361,8 @@ test('completing the last step ends in the leaving state and is final', () => {
   assert.strictEqual(T.goBack(s, now + 1000), s);
   assert.equal(T.stationAction(s, 0), 'none');
   assert.equal(T.isRunning(s), false);
-  // 10s used on each step before the last; the last step's leftover is not saved
-  assert.equal(s.savedSeconds, 600 + 180 + 420 + 480 - 40);
+  // 10s used on each of 10, 3, 7, 8, then 10s of the 5-minute last step
+  assert.equal(T.bankSeconds(s), (600 - 10) + (180 - 10) + (420 - 10) + (480 - 10) + (300 - 10));
 });
 
 test('reward stations jump straight to step 4 or back to steps 1-3', () => {
@@ -393,12 +379,14 @@ test('reward stations jump straight to step 4 or back to steps 1-3', () => {
   assert.deepEqual(d.stations.map((x) => x.state), ['done', 'done', 'done', 'done', 'next']);
   assert.deepEqual(d.stations.map((x) => x.action), ['back', 'back', 'back', 'back', 'continue']);
   assert.equal(d.lastDef.id, 'jacket');
+  assert.equal(d.leavingSeconds, 5 * 60);
   assert.equal(T.rewardBudgetText(d.leavingSeconds, d.lastDef.name), `Na „Kurtka i czapka” zostało ${T.formatClock(d.leavingSeconds)}`);
   const budget = d.leavingSeconds;
+  const bank = d.playSeconds;
   const last = T.tapStation(s, 4, now + 1000);
   assert.equal(last.status, 'active');
   assert.equal(last.index, 4);
-  assert.equal(last.bonusIn[4], s.savedSeconds);
+  assert.equal(T.bankSeconds(last), bank);
   assert.equal(T.remainingSecondsAt(last, now + 1000), budget);
   assert.equal(T.describe(last, now + 1000).def.id, 'jacket');
   const back = T.tapStation(s, 0, now + 1000);
@@ -428,31 +416,35 @@ test('tapping the last station from the reward starts it, and again finishes', (
   assert.equal(T.describe(s, T0 + 100 * SEC).phase, 'final');
 });
 
-test('progress and bonus segment of a bar', () => {
+test('progress follows the step\'s own plan', () => {
   let s = session([10, 3, 7, 5]);
   const r = finishAfter(s, 7 * 60, T0);
-  assert.equal(T.bonusFraction(r.s), 0.5); // 3 of 6 minutes
-  assert.equal(T.progressFraction(r.s, r.now + 90 * SEC), 90 / 360);
-  assert.equal(T.bonusFraction(s), 0);
+  assert.equal(T.totalSecondsAt(r.s), 180);
+  assert.equal(T.progressFraction(r.s, r.now + 90 * SEC), 90 / 180);
+  assert.equal(T.progressFraction(s, T0), 0);
 });
 
 // -------------------------------------------------------- splits & settings ----
 
-test('splitTotal: proportional, whole minutes, always sums to the total', () => {
+test('splitTotal keeps jacket at 4 and shares the rest by weight', () => {
+  assert.equal(T.JACKET_FIXED_MIN, 4);
   assert.deepEqual(T.splitTotal(25), { dress: 5, breakfast: 7, teeth: 2, tidy: 7, jacket: 4 });
-  assert.deepEqual(T.splitTotal(30), { dress: 6, breakfast: 8, teeth: 3, tidy: 8, jacket: 5 });
-  assert.deepEqual(T.splitTotal(35), { dress: 7, breakfast: 9, teeth: 4, tidy: 9, jacket: 6 });
-  assert.deepEqual(T.splitTotal(40), { dress: 8, breakfast: 11, teeth: 4, tidy: 10, jacket: 7 });
-  for (let total = 5; total <= 300; total++) {
+  assert.deepEqual(T.splitTotal(29), { dress: 6, breakfast: 8, teeth: 3, tidy: 8, jacket: 4 });
+  assert.deepEqual(T.splitTotal(30), { dress: 6, breakfast: 9, teeth: 3, tidy: 8, jacket: 4 });
+  assert.deepEqual(T.splitTotal(35), { dress: 7, breakfast: 10, teeth: 4, tidy: 10, jacket: 4 });
+  assert.deepEqual(T.splitTotal(40), { dress: 9, breakfast: 12, teeth: 4, tidy: 11, jacket: 4 });
+  const { min, max } = T.splitBounds();
+  assert.equal(min, 8);
+  assert.equal(max, 244);
+  for (let total = min; total <= max; total++) {
     const parts = T.splitTotal(total);
     const sum = Object.values(parts).reduce((a, b) => a + b, 0);
     assert.equal(sum, total, `total ${total}`);
+    assert.equal(parts.jacket, 4, `jacket stays 4 at total ${total}`);
     for (const v of Object.values(parts)) assert.ok(v >= 1 && v <= 60, `${total}: ${v}`);
   }
-  // clamping
-  assert.equal(Object.values(T.splitTotal(1)).reduce((a, b) => a + b, 0), 5);
-  assert.deepEqual(T.splitTotal(5), { breakfast: 1, teeth: 1, dress: 1, tidy: 1, jacket: 1 });
-  assert.equal(Object.values(T.splitTotal(999)).reduce((a, b) => a + b, 0), 300);
+  assert.deepEqual(T.splitTotal(1), { breakfast: 1, teeth: 1, dress: 1, tidy: 1, jacket: 4 });
+  assert.deepEqual(T.splitTotal(999), T.splitTotal(max));
 });
 
 test('splitTotal weights follow the step, not the position', () => {
@@ -469,26 +461,26 @@ test('"Do godziny": remaining minutes and edge cases', () => {
   // already past
   const past = T.targetTotal('07:45', at(7, 50));
   assert.equal(past.status, 'past');
-  assert.equal(past.total, 5);
+  assert.equal(past.total, 8);
   assert.ok(past.rawMinutes < 0);
   // exactly now counts as past
   assert.equal(T.targetTotal('07:45', at(7, 45)).status, 'past');
-  // too short (< 5 min)
-  const short = T.targetTotal('07:45', at(7, 42));
+  // too short (< 8 min: jacket 4 plus 1 for each other step)
+  const short = T.targetTotal('07:45', at(7, 40));
   assert.equal(short.status, 'tooShort');
-  assert.equal(short.rawMinutes, 3);
-  assert.equal(short.total, 5);
-  assert.equal(T.targetTotal('07:45', at(7, 41, 59)).status, 'tooShort'); // 4 min on the clock face
+  assert.equal(short.rawMinutes, 5);
+  assert.equal(short.total, 8);
+  assert.equal(T.targetTotal('07:45', at(7, 38)).status, 'tooShort'); // 7 min on the clock face
 });
 
-test('"Do godziny": exactly 5 min is the smallest accepted value, too long is capped', () => {
+test('"Do godziny": exactly 8 min is the smallest accepted value, too long is capped', () => {
   const at = (h, m) => h * 3600 + m * 60;
-  assert.equal(T.targetTotal('07:45', at(7, 40)).status, 'ok');
-  assert.equal(T.targetTotal('07:45', at(7, 40)).total, 5);
-  assert.equal(T.targetTotal('07:45', at(7, 41)).status, 'tooShort');
+  assert.equal(T.targetTotal('07:45', at(7, 37)).status, 'ok');
+  assert.equal(T.targetTotal('07:45', at(7, 37)).total, 8);
+  assert.equal(T.targetTotal('07:45', at(7, 38)).status, 'tooShort');
   const long = T.targetTotal('23:00', at(1, 0));
   assert.equal(long.status, 'tooLong');
-  assert.equal(long.total, 300);
+  assert.equal(long.total, 244);
 });
 
 test('applyTarget splits the remaining minutes automatically', () => {
@@ -500,9 +492,9 @@ test('applyTarget splits the remaining minutes automatically', () => {
   const t2 = T.applyTarget(d, '07:30', 7 * 3600 + 20 * 60); // 10 min
   assert.equal(Object.values(t2.minutes).reduce((a, b) => a + b, 0), 10);
   assert.equal(t2.manual, false);
-  // past -> minimum 5 min, one minute each
+  // past -> minimum 8 min: jacket stays 4, everyone else gets 1
   const t3 = T.applyTarget(d, '07:00', 7 * 3600 + 20 * 60);
-  assert.deepEqual(t3.minutes, { breakfast: 1, teeth: 1, dress: 1, tidy: 1, jacket: 1 });
+  assert.deepEqual(t3.minutes, { breakfast: 1, teeth: 1, dress: 1, tidy: 1, jacket: 4 });
 });
 
 test('resolveMinutes: "target" mode re-splits at start unless edited by hand', () => {
@@ -554,10 +546,10 @@ test('default settings', () => {
   const d = S.defaultSettings();
   assert.equal(d.mode, 'total');
   assert.equal(d.targetTime, '07:45');
-  assert.equal(d.v, 3);
-  assert.equal(d.totalMinutes, 30);
+  assert.equal(d.v, 4);
+  assert.equal(d.totalMinutes, 29);
   assert.deepEqual(d.order, T.DEFAULT_ORDER);
-  assert.deepEqual(d.minutes, { dress: 6, breakfast: 8, teeth: 3, tidy: 8, jacket: 5 });
+  assert.deepEqual(d.minutes, { dress: 6, breakfast: 8, teeth: 3, tidy: 8, jacket: 4 });
 });
 
 test('localStorage round-trip keeps mode, target, total, order and durations', () => {
@@ -645,7 +637,7 @@ test('schema 1 default order migrates to dress → breakfast → teeth → jacke
     assert.equal(loaded.mode, 'target');
     assert.equal(loaded.targetTime, '08:10');
     assert.equal(loaded.manual, true);
-    assert.equal(loaded.v, 3);
+    assert.equal(loaded.v, 4);
     assert.equal(loaded.totalMinutes, 38);
   }
 });
@@ -664,7 +656,7 @@ test('a custom schema 1 order keeps its sequence and renames dressing', () => {
   assert.equal(loaded.minutes.jacket, 2);
   assert.equal(loaded.minutes.tidy, 8);
   assert.equal(loaded.targetTime, '07:50');
-  assert.equal(loaded.v, 3);
+  assert.equal(loaded.v, 4);
 });
 
 test('schema 2 does not rewrite an order that matches the previous default', () => {
@@ -696,43 +688,22 @@ test('dayName gives the full capitalized Polish weekday from the local date', ()
 
 // ------------------------------------------------ dynamic reward phrasing ----
 
-test('savedTimeText names every step before the last one, in the current order', () => {
-  assert.equal(T.savedTimeText(13 * 60 + 49), 'Zaoszczędziliście 13:49 na ubieraniu, jedzeniu, zębach i łóżku, włosach i plecaku!');
-  assert.equal(T.savedTimeText(125, ['breakfast', 'jacket', 'teeth', 'dress']), 'Zaoszczędziliście 02:05 na jedzeniu, kurtce i zębach!');
-  assert.equal(T.savedTimeText(60, ['jacket', 'teeth', 'dress', 'tidy', 'breakfast']), 'Zaoszczędziliście 01:00 na kurtce, zębach, ubieraniu i łóżku, włosach i plecaku!');
-  assert.equal(T.savedTimeText(3729), 'Zaoszczędziliście 62:09 na ubieraniu, jedzeniu, zębach i łóżku, włosach i plecaku!');
-});
-
-test('savedTimeText keeps the old wording when nothing was saved', () => {
-  assert.equal(T.savedTimeText(0), 'Wszystko gotowe na czas — super poranek!');
-  assert.equal(T.savedTimeText(0, ['jacket', 'teeth', 'dress', 'breakfast']), 'Wszystko gotowe na czas — super poranek!');
-  assert.equal(T.savedTimeText(-5), 'Wszystko gotowe na czas — super poranek!');
-});
-
-test('joinPolish and locative table', () => {
-  assert.equal(T.joinPolish([]), '');
-  assert.equal(T.joinPolish(['a']), 'a');
-  assert.equal(T.joinPolish(['a', 'b']), 'a i b');
-  assert.equal(T.joinPolish(['a', 'b', 'c']), 'a, b i c');
-  assert.equal(T.STEP_LOCATIVE.tidy, 'łóżku, włosach i plecaku');
-  assert.equal(T.STEP_LOCATIVE.breakfast, 'jedzeniu');
-});
-
-test('a real session feeds savedTimeText with its own order', () => {
+test('a real session shows play time on the reward and adds the last step on the final screen', () => {
   const order = ['jacket', 'breakfast', 'dress', 'teeth'];
   const m = { jacket: 5, breakfast: 10, dress: 7, teeth: 3 };
   let s = T.createSession({ order, minutes: m }, T0, { running: true });
   let now = T0;
   for (let i = 0; i < 3; i++) { now += 60 * SEC; s = T.completeStep(s, now); }
   assert.equal(s.status, 'reward');
-  assert.ok(s.savedSeconds > 0);
-  assert.equal(T.savedTimeText(s.savedSeconds, s.order), `Zaoszczędziliście ${T.formatClock(s.savedSeconds)} na kurtce, jedzeniu i ubieraniu!`);
-  const carried = s.savedSeconds;
+  const bank = T.bankSeconds(s);
+  assert.ok(bank > 0);
+  assert.equal(T.playTimeText(bank), `Zarobiliście ${T.formatClock(bank)} na zabawę!`);
+  assert.equal(T.describe(s, now).leavingSeconds, 3 * 60);
   s = T.continueFromReward(s, now);
   s = T.completeStep(s, now + 10 * SEC);
   assert.equal(s.status, 'done');
   assert.equal(T.describe(s, now + 10 * SEC).phase, 'final');
-  assert.equal(s.savedSeconds, carried, 'finishing does not recompute or repeat the celebration pool');
+  assert.equal(T.bankSeconds(s), bank + (3 * 60 - 10));
   assert.equal(s.order[3], 'teeth');
 });
 
@@ -752,7 +723,6 @@ test('tidy sub-scene index follows thirds of the planned time', () => {
     s = T.completeStep(s, now);
   }
   assert.equal(s.order[s.index], 'tidy');
-  assert.equal(s.bonusIn[3], 0);
   assert.equal(T.totalSecondsAt(s), 180);
   assert.equal(T.tidySceneFor(s, now), 'tidy_bed');
   assert.equal(T.tidySceneFor(s, now + 60 * SEC), 'tidy_hair');
@@ -761,7 +731,7 @@ test('tidy sub-scene index follows thirds of the planned time', () => {
   assert.equal(T.describe(s, now + 60 * SEC).sceneId, 'tidy_hair');
 });
 
-test('completed steps record the time actually taken, including bonus time used', () => {
+test('completed steps record the time actually taken against their own plan', () => {
   let s = session([10, 3, 7, 5]);
   const r = finishAfter(s, 90, T0);
   assert.equal(r.s.history[0].elapsedMs, 90 * SEC);
@@ -771,35 +741,39 @@ test('completed steps record the time actually taken, including bonus time used'
   assert.equal(d.stations[1].elapsedSeconds, null);
   assert.equal(d.completed[0].elapsed, 90);
   assert.equal(d.completed[0].planned, 600);
+  assert.equal(d.completed[0].earned, 600 - 90);
   assert.equal(d.completed[0].under, true);
-  // step 2's plan includes the carried bonus; using 200s counts that bonus time
-  const r2 = finishAfter(r.s, 200, r.now);
+  const r2 = finishAfter(r.s, 200, r.now); // step 2 is 3:00, used 200s -> overtime, earn 0
   assert.equal(r2.s.history[1].elapsedMs, 200 * SEC);
-  assert.ok(r2.s.bonusIn[1] > 0);
+  assert.equal(r2.s.history[1].earned, 0);
   const d2 = T.describe(r2.s, r2.now);
   assert.equal(d2.completed[1].elapsed, 200);
-  assert.equal(d2.completed[1].planned, 180 + r.s.bonusIn[1]);
+  assert.equal(d2.completed[1].planned, 180);
+  assert.equal(d2.completed[1].under, false);
+  assert.equal(d2.playSeconds, 600 - 90);
   assert.equal(d2.totalElapsed, 290);
 });
 
-test('reorder mid-run keeps done and current fixed, preserves carry, recomputes the reward index', () => {
+test('reorder mid-run keeps done and current fixed, preserves the bank, recomputes the reward index', () => {
   let s = session([6, 8, 3, 8, 5]);
-  const r = finishAfter(s, 120, T0); // dress used 2:00 of 6:00, carry 4:00
+  const r = finishAfter(s, 120, T0); // dress used 2:00 of 6:00, earn 4:00
   s = r.s;
   assert.equal(s.index, 1);
   assert.equal(s.order[1], 'breakfast');
-  assert.equal(s.bonusIn[1], 240);
+  assert.equal(T.bankSeconds(s), 240);
+  assert.equal(T.totalSecondsAt(s), 8 * 60);
   assert.equal(T.lockedStepCount(s), 2);
   const elapsed = s.elapsedMs;
   const hist = s.history[0].elapsedMs;
   const next = T.applyUpcoming(s, ['dress', 'breakfast', 'jacket', 'tidy', 'teeth']);
   assert.deepEqual(next.order, ['dress', 'breakfast', 'jacket', 'tidy', 'teeth']);
-  assert.equal(next.bonusIn[1], 240, 'carry into the current step is untouched');
+  assert.equal(T.bankSeconds(next), 240, 'play time is untouched');
   assert.equal(next.elapsedMs, elapsed);
   assert.equal(next.history[0].elapsedMs, hist);
   assert.equal(next.base[0], s.base[0]);
   assert.equal(next.base[1], s.base[1]);
   assert.equal(next.base[2], 5 * 60, 'jacket keeps its own duration in the new slot');
+  assert.equal(T.totalSecondsAt(next), 8 * 60, 'the current step is not reset');
   assert.equal(next.index, 1);
   assert.equal(next.status, 'active');
   assert.strictEqual(T.applyUpcoming(s, ['breakfast', 'dress', 'teeth', 'tidy', 'jacket']), s);
@@ -808,6 +782,7 @@ test('reorder mid-run keeps done and current fixed, preserves carry, recomputes 
   assert.equal(cur.order[2], 'jacket');
   assert.equal(cur.index, 2);
   assert.equal(cur.status, 'active');
+  assert.equal(T.totalSecondsAt(cur), 5 * 60);
   cur = T.completeStep(cur, r.now + 40 * SEC); // jacket -> tidy
   assert.equal(cur.order[cur.index], 'tidy');
   assert.equal(cur.status, 'active');
@@ -816,6 +791,7 @@ test('reorder mid-run keeps done and current fixed, preserves carry, recomputes 
   assert.equal(cur.order[4], 'teeth');
   assert.equal(cur.index, 4);
   assert.equal(T.describe(cur, r.now + 50 * SEC).lastDef.id, 'teeth');
+  assert.ok(T.bankSeconds(cur) >= 240);
 });
 
 test('schema 3 keeps a custom order that already includes tidy', () => {
@@ -827,7 +803,7 @@ test('schema 3 keeps a custom order that already includes tidy', () => {
   });
   assert.deepEqual(kept.order, ['breakfast', 'tidy', 'teeth', 'dress', 'jacket']);
   assert.equal(kept.minutes.tidy, 2);
-  assert.equal(kept.v, 3);
+  assert.equal(kept.v, 4);
 });
 
 test('a 4-step save inserts tidy before the last step and keeps custom durations', () => {
@@ -846,6 +822,38 @@ test('a 4-step save inserts tidy before the last step and keeps custom durations
   assert.equal(loaded.minutes.tidy, 8);
   assert.equal(loaded.manual, true);
   assert.equal(loaded.totalMinutes, 29);
+});
+
+test('untouched schema 3 factory minutes shorten jacket to 4; custom durations stay', () => {
+  const factory = S.sanitizeSettings({
+    v: 3,
+    mode: 'total',
+    manual: false,
+    order: ['dress', 'breakfast', 'teeth', 'tidy', 'jacket'],
+    minutes: { dress: 6, breakfast: 8, teeth: 3, tidy: 8, jacket: 5 },
+  });
+  assert.equal(factory.minutes.jacket, 4);
+  assert.equal(factory.minutes.dress, 6);
+  assert.equal(factory.minutes.breakfast, 8);
+  assert.equal(factory.totalMinutes, 29);
+  assert.equal(factory.v, 4);
+  assert.equal(factory.manual, false);
+  const custom = S.sanitizeSettings({
+    v: 3,
+    mode: 'total',
+    manual: true,
+    order: ['dress', 'breakfast', 'teeth', 'tidy', 'jacket'],
+    minutes: { dress: 6, breakfast: 8, teeth: 3, tidy: 8, jacket: 5 },
+  });
+  assert.equal(custom.minutes.jacket, 5, 'a hand edit is kept');
+  const preset = S.sanitizeSettings({
+    v: 3,
+    mode: 'total',
+    manual: false,
+    order: T.DEFAULT_ORDER,
+    minutes: { dress: 5, breakfast: 7, teeth: 2, tidy: 7, jacket: 4 },
+  });
+  assert.deepEqual(preset.minutes, { dress: 5, breakfast: 7, teeth: 2, tidy: 7, jacket: 4 });
 });
 
 test('reward title and wall clock', () => {
