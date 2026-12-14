@@ -162,11 +162,13 @@ button:focus-visible { outline: 3px solid #1D5AA6; outline-offset: 2px; }
 .day time { font-weight: 900; font-variant-numeric: tabular-nums lining-nums; }
 
 /* ---- station bears ------------------------------------------------------- */
-.top { display: flex; align-items: flex-start; gap: .4rem; min-width: 0; }
+.top { --ring: .4rem; display: flex; align-items: flex-start; gap: .4rem; min-width: 0; }
 .rt { position: relative; flex: 1; min-width: 0; display: flex; }
 .stations { display: flex; width: 100%; }
 .rail {
-  position: absolute; left: 10%; right: 10%; top: 1.85rem; height: .5rem;
+  position: absolute; left: 10%; right: 10%; height: .5rem;
+  top: calc(.2rem + (max(58px, 3.6rem) + 2 * var(--ring)) / 2);
+  transform: translateY(-50%);
   border-radius: .25rem; background: #F0DAC3; pointer-events: none;
 }
 .rail i {
@@ -175,15 +177,20 @@ button:focus-visible { outline: 3px solid #1D5AA6; outline-offset: 2px; }
 }
 .st {
   position: relative; flex: 1; min-width: 0; min-height: 48px;
-  display: flex; flex-direction: column; align-items: center; gap: .15rem;
+  display: flex; flex-direction: column; align-items: center; gap: .35rem;
   font-size: .75rem; font-weight: 800; color: var(--muted); padding-top: .2rem;
+}
+.st .slot {
+  width: 100%; flex: none;
+  height: calc(max(58px, 3.6rem) + 2 * var(--ring));
+  display: flex; align-items: center; justify-content: center;
 }
 .st .face { position: relative; width: max(48px, 3rem); height: max(48px, 3rem); border-radius: 50%; flex: none; }
 .st .face > svg { width: 100%; height: 100%; display: block; }
 .st.next .face { opacity: .5; filter: saturate(.6); }
 .st.active .face {
-  width: max(58px, 3.6rem); height: max(58px, 3.6rem); margin-top: -.2rem;
-  box-shadow: 0 0 0 .22rem #fff, 0 0 0 .4rem var(--coral);
+  width: max(58px, 3.6rem); height: max(58px, 3.6rem);
+  box-shadow: 0 0 0 .22rem #fff, 0 0 0 var(--ring) var(--coral);
 }
 .st.active { color: var(--ink); font-size: .82rem; }
 .st .meta { display: flex; flex-direction: column; align-items: center; max-width: 100%; min-width: 0; }
@@ -203,7 +210,7 @@ button:focus-visible { outline: 3px solid #1D5AA6; outline-offset: 2px; }
 .nxt { background: var(--coral); color: #fff; }
 .chk .ic, .nxt .ic { width: .8rem; height: .8rem; }
 .gear {
-  flex: none; width: max(48px, 3rem); height: max(48px, 3rem); margin-top: .2rem;
+  flex: none; width: max(48px, 3rem); height: max(48px, 3rem); margin-top: calc(.2rem + var(--ring));
   border-radius: 50%; background: #fff; border: 2px solid var(--line);
   color: var(--muted); display: grid; place-items: center;
 }
@@ -305,14 +312,27 @@ h2 {
 }
 .play .num sup { font-size: .55em; vertical-align: .45em; margin-right: .04em; }
 .play .cap { font-size: 1.15rem; font-weight: 800; line-height: 1.1; }
-.head-actions { display: flex; align-items: center; gap: .4rem; flex: none; }
-.reward-copy { display: flex; flex-direction: column; gap: .15rem; min-width: 0; }
-.lead { font-size: 1.15rem; font-weight: 800; line-height: 1.15; }
-.hero {
-  font-weight: 900; font-size: clamp(48px, 3.6rem, 88px); line-height: .92;
-  letter-spacing: -.03em; font-variant-numeric: tabular-nums lining-nums;
+.head-actions { display: flex; align-items: center; gap: .45rem; flex: none; }
+.iconbtn {
+  width: 48px; height: 48px; border-radius: 50%; padding: 0; flex: none;
+  background: #fff; border: 2px solid var(--line); color: var(--ink);
+  display: grid; place-items: center;
 }
-#reward { justify-content: center; gap: .4rem; }
+.iconbtn:active { transform: scale(.97); }
+.stats { display: flex; gap: 1rem; min-width: 0; align-items: stretch; }
+.stat {
+  flex: 1; min-width: 0; background: #fff; border: 2px solid var(--line);
+  border-radius: 1.5rem; padding: 1rem .7rem .85rem;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .2rem;
+}
+.stat-ic { width: 3.2rem; height: 3.2rem; flex: none; }
+.stat-ic svg { width: 100%; height: 100%; display: block; }
+.stat-num {
+  font-weight: 900; font-size: clamp(48px, 3.6rem, 110px); line-height: .9;
+  letter-spacing: -.03em; font-variant-numeric: tabular-nums lining-nums; color: var(--ink);
+}
+.stat-cap { font-size: .85rem; font-weight: 800; color: var(--muted); letter-spacing: .01em; }
+#reward { justify-content: center; gap: .85rem; }
 .celebrate.big { justify-content: center; gap: .9rem; }
 .celebrate.big .tile .face { width: 3.6rem; height: 3.6rem; }
 .cont {
@@ -335,28 +355,35 @@ h2 {
   .celebrate.big .play > .ic { width: 4.4rem; height: 4.4rem; }
   .celebrate.big .play .cap { font-size: 1.2rem; }
   .celebrate { justify-content: flex-start; gap: .4rem; }
-  .hero { font-size: clamp(44px, 3.2rem, 72px); }
+  .stats { flex-direction: column; gap: .8rem; }
+  .stat { padding: 1.1rem .8rem 1rem; }
+  .stat-num { font-size: clamp(64px, 5.4rem, 118px); }
   .celebrate.big { justify-content: center; gap: .75rem; }
   .celebrate.big .tile .face { width: 3.8rem; height: 3.8rem; }
   .celebrate.big .tile .t { font-size: 2.4rem; }
 }
 /* Phone landscape is short: the reserved time line under each station needs the slack. */
 @media (min-aspect-ratio: 1/1) and (max-height: 430px) {
-  .body { gap: .32rem; }
-  .st { gap: .06rem; padding-top: .05rem; }
+  .body { gap: .28rem; }
+  .st { gap: .4rem; padding-top: .05rem; }
 }
 /* Short landscape: keep the celebration on one screen. */
 @media (min-aspect-ratio: 1/1) and (max-height: 380px) {
   .page { padding: .4rem .6rem; gap: .3rem .6rem; }
-  .st .face, .st.active .face { width: 48px; height: 48px; margin-top: 0; }
-  .st.active .face { box-shadow: 0 0 0 3px #fff, 0 0 0 5px var(--coral); }
-  .rail { top: 22px; }
+  .top { --ring: 5px; }
+  .st .slot { height: calc(48px + 2 * var(--ring)); }
+  .st .face, .st.active .face { width: 48px; height: 48px; }
+  .st.active .face { box-shadow: 0 0 0 3px #fff, 0 0 0 var(--ring) var(--coral); }
+  .rail { top: calc(.05rem + (48px + 2 * var(--ring)) / 2); }
   h1 { font-size: 1.45rem; }
   .clock { font-size: clamp(72px, 5.2rem, 110px); }
   .celebrate { gap: .28rem; justify-content: center; }
   h2 { font-size: 1.7rem; }
-  .hero { font-size: clamp(32px, 2.2rem, 48px); }
-  .lead { font-size: .9rem; }
+  .stat { padding: .4rem .35rem .35rem; }
+  .stat-ic { width: 2rem; height: 2rem; }
+  .stat-num { font-size: clamp(32px, 2.1rem, 48px); }
+  .stat-cap { font-size: .7rem; }
+  #reward { gap: .35rem; }
   .tile { padding: .25rem .1rem .2rem; }
   .tile .face, .celebrate.big .tile .face { width: 2.2rem; height: 2.2rem; }
   .tile .t { font-size: 1.35rem; }

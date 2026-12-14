@@ -52,15 +52,21 @@
       <div class="head">
         <h2>Gratuluję!</h2>
         <div class="head-actions">
-          <button class="btn sec" id="btnRewardPause" type="button" aria-label="Pauza"></button>
-          <button class="again" id="btnAgain" type="button" aria-label="Zacznij od nowa"></button>
+          <button class="iconbtn" id="btnRewardPause" type="button" aria-label="Pauza"></button>
+          <button class="iconbtn" id="btnAgain" type="button" aria-label="Zacznij od nowa"></button>
         </div>
       </div>
-      <div class="reward-copy">
-        <p class="lead">Przygotowanie do szkoły zajęło ci</p>
-        <div class="hero" id="prepTime">00:00</div>
-        <p class="lead">Teraz czas na zabawę</p>
-        <div class="hero plus" id="rewardPlay" role="timer">+0:00</div>
+      <div class="stats">
+        <div class="stat">
+          <span class="stat-ic" id="prepIcon"></span>
+          <div class="stat-num" id="prepTime">0:00</div>
+          <div class="stat-cap">Gotowe</div>
+        </div>
+        <div class="stat">
+          <span class="stat-ic" id="playIcon"></span>
+          <div class="stat-num" id="rewardPlay" role="timer">0:00</div>
+          <div class="stat-cap">Zabawa</div>
+        </div>
       </div>
       <button class="cont" id="btnContinue" type="button"></button>
     </section>

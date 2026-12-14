@@ -51,10 +51,14 @@ el.close.innerHTML = A.icon('close', 24);
 el.targetMinus.innerHTML = `${A.icon('minus', 18)}5`;
 el.targetPlus.innerHTML = `${A.icon('plus', 18)}5`;
 el.apply.innerHTML = `${A.icon('check', 24, 3.4)}Zastosuj i start`;
-el.again.innerHTML = `${A.icon('again', 20, 2.6)}Od nowa`;
+el.again.innerHTML = A.icon('again', 22, 2.6);
 el.byeAgain.innerHTML = `${A.icon('again', 20, 2.6)}Od nowa`;
 el.barSun.innerHTML = A.sunMarker(44);
 el.bankStar.innerHTML = A.icon('star', 16);
+el.prepIcon = $('prepIcon');
+el.playIcon = $('playIcon');
+el.prepIcon.innerHTML = A.bearIcon('tidy', 'gotowe');
+el.playIcon.innerHTML = A.bearIcon('play', 'zabawa');
 
 // Scenes: one stacked layer per illustration + the reward, cross-faded via .on.
 // `tidy` is one step but three scenes (tidy_bed / tidy_hair / tidy_backpack).
@@ -300,7 +304,7 @@ function renderStations(d) {
     const stateWord = st.state === 'done' && took
       ? `zrobione w ${spokenShort(st.elapsedSeconds)}`
       : st.state === 'active' ? 'teraz' : 'następny';
-    b.innerHTML = `<span class="face">${A.bearIcon(st.id, `s${i}`)}${mark}</span><span class="meta"><span class="lb">${st.def.short}</span><span class="took${tone ? ` ${tone}` : ''}">${took}</span></span>`;
+    b.innerHTML = `<span class="slot"><span class="face">${A.bearIcon(st.id, `s${i}`)}${mark}</span></span><span class="meta"><span class="lb">${st.def.short}</span><span class="took${tone ? ` ${tone}` : ''}">${took}</span></span>`;
     b.setAttribute('aria-label', `${st.def.name} – ${stateWord}`);
     b.setAttribute('aria-disabled', st.action === 'none' ? 'true' : 'false');
     if (st.state === 'active') b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
@@ -365,10 +369,11 @@ function renderReward(d, now) {
   const last = d.lastDef;
   const budget = d.leavingSeconds;
   const left = T.rewardPlayLeft(rewardClock, now);
-  const play = `+${T.formatShort(left)}`;
-  setText(el.prepTime, T.formatClock(d.totalElapsed));
+  const play = T.formatShort(left);
+  setText(el.prepTime, T.formatShort(d.totalElapsed));
   setText(el.rewardPlay, play);
-  el.rewardPlay.setAttribute('aria-label', `Czas na zabawę: ${spokenLong(left)}`);
+  el.prepTime.setAttribute('aria-label', `Gotowe: ${spokenLong(d.totalElapsed)}`);
+  el.rewardPlay.setAttribute('aria-label', `Zabawa: ${spokenLong(left)}`);
   const paused = !!(rewardClock && rewardClock.paused);
   once('rewardPause', paused ? 'paused' : 'running', () => {
     el.rewardPause.innerHTML = paused ? A.icon('play', 26) : A.icon('pause', 26, 3.2);
@@ -376,7 +381,7 @@ function renderReward(d, now) {
   });
   const key = `${session.order.join()}|${budget}|${last.id}`;
   once('reward', key, () => {
-    el.cont.innerHTML = `<span class="ico">${A.bearIcon(last.id, 'cta')}</span><span class="nm">${last.name}</span><span class="tm">${T.formatShort(budget)}</span>${A.icon('fwd', 28, 3)}`;
+    el.cont.innerHTML = `<span class="ico">${A.bearIcon(last.id, 'cta')}</span><span class="tm">${T.formatShort(budget)}</span>${A.icon('fwd', 28, 3)}`;
     el.cont.setAttribute('aria-label', `${last.name}, ${spokenLong(budget)}`);
   });
 }

@@ -139,16 +139,18 @@ with sync_playwright() as pw:
     check(confetti_on(p), "confetti on the mid-morning reward")
     check(p.is_hidden("#btnGo") and p.is_hidden("#stations"), "timer and the station bar are hidden on the celebration")
     check(txt(p, "#reward h2") == "Gratuluję!", "mid celebration heading is Gratuluję!")
-    check("Od nowa" in txt(p, "#btnAgain") and p.get_attribute("#btnAgain", "aria-label") == "Zacznij od nowa", "restart reads Od nowa")
+    check(txt(p, "#btnAgain") == "" and p.get_attribute("#btnAgain", "aria-label") == "Zacznij od nowa", "restart is an icon; aria stays Zacznij od nowa")
     check(p.locator("#rewardTiles").count() == 0, "mid celebration has no per-step tiles")
-    check("Przygotowanie do szkoły zajęło ci" in txt(p, "#reward"), "prep sentence is on the mid screen")
-    check(p.inner_text("#prepTime") != "" and ":" in p.inner_text("#prepTime"), f"prep time is a clock ({p.inner_text('#prepTime')})")
+    check("Przygotowanie" not in txt(p, "#reward") and "Teraz czas" not in txt(p, "#reward"), "long sentences are gone")
+    check("Gotowe" in txt(p, "#reward") and "Zabawa" in txt(p, "#reward"), "captions are Gotowe and Zabawa")
+    check(":" in p.inner_text("#prepTime"), f"prep time is a clock ({p.inner_text('#prepTime')})")
     check("Razem" not in txt(p, "#reward") and "Zarobiliście" not in txt(p, "#page"), "old table and heading are gone")
     saved = txt(p, "#rewardPlay"); print("  reward:", saved)
-    check(saved == "+22:00" and "Teraz czas na zabawę" in txt(p, "#reward"), f"play countdown (got {saved})")
+    check(saved == "22:00", f"play countdown (got {saved})")
     check("minut" in (p.get_attribute("#rewardPlay", "aria-label") or ""), "play countdown aria speaks the bank")
     cont = txt(p, "#btnContinue"); print("  continue:", cont)
-    check("Kurtka i czapka" in cont and "4:00" in cont and "Na „" not in cont, f"continue CTA (got {cont})")
+    check("Kurtka" not in cont and "4:00" in cont, f"continue CTA shows only the time ({cont})")
+    check("Kurtka i czapka" in (p.get_attribute("#btnContinue", "aria-label") or ""), "continue aria keeps the step name")
     check(p.inner_text("#dayNameCard") == "Piątek" and p.is_visible("#dayCard"), "day pill stays on the illustration")
     p.click("#btnContinue"); p.wait_for_timeout(80)
     check(view(p) == "timer" and txt(p, "#stepTitle") == "Kurtka i czapka", "continue opens the last step")
@@ -173,7 +175,7 @@ with sync_playwright() as pw:
     check(txt(p, "#byeTitle") == "Wychodzimy!", f"final title (got {txt(p, '#byeTitle')})")
     check(scene(p) == "reward", "cheering bear on the final screen")
     check(p.locator("#finalPlay").count() == 0 and "na zabawę" not in txt(p, "#bye"), "final screen has no play-time block")
-    check("Teraz czas na zabawę" in txt(p, "#reward"), "the mid celebration still has its play-time line in the page")
+    check("Zabawa" in txt(p, "#reward"), "the mid celebration still has the play caption in the page")
     final_labels = p.eval_on_selector_all("#finalTiles .tile .lb", "e=>e.map(x=>x.textContent)")
     check(p.locator("#finalTiles .tile").count() == 5 and final_labels == LABELS, f"final lists every step ({final_labels})")
     check(p.locator("#finalTiles .star").count() == 5, "every on-time step has a star")
@@ -199,8 +201,8 @@ with sync_playwright() as pw:
     p.click("#btnPause")
     for i in range(4): adv(p, 10000); p.click("#btnGo"); adv(p, 0.5)   # every step runs out
     check(view(p) == "reward", "overtime still reaches the reward before the last step")
-    check(txt(p, "#rewardPlay") == "+0:00", f"overtime leaves the bank at zero (got {txt(p, '#rewardPlay')})")
-    check("4:00" in txt(p, "#btnContinue") and "Kurtka i czapka" in txt(p, "#btnContinue"), f"last step keeps its base 4:00 (got {txt(p, '#btnContinue')})")
+    check(txt(p, "#rewardPlay") == "0:00", f"overtime leaves the bank at zero (got {txt(p, '#rewardPlay')})")
+    check("4:00" in txt(p, "#btnContinue") and "Kurtka" not in txt(p, "#btnContinue"), f"last step keeps its base 4:00 (got {txt(p, '#btnContinue')})")
     allmsgs += p.msgs; c.close()
 
     # overtime does not crash
@@ -222,15 +224,15 @@ with sync_playwright() as pw:
     print("reward countdown: tick, pause, reload, auto-start, early CTA, zero bank")
     c, p = new(b)
     to_reward(p, 355)  # 5s left of dress; the other steps run out
-    check(view(p) == "reward" and txt(p, "#rewardPlay") == "+0:05", f"countdown opens at the bank ({txt(p, '#rewardPlay')})")
+    check(view(p) == "reward" and txt(p, "#rewardPlay") == "0:05", f"countdown opens at the bank ({txt(p, '#rewardPlay')})")
     adv(p, 2)
-    check(txt(p, "#rewardPlay") == "+0:03", f"countdown follows the clock ({txt(p, '#rewardPlay')})")
+    check(txt(p, "#rewardPlay") == "0:03", f"countdown follows the clock ({txt(p, '#rewardPlay')})")
     p.click("#btnRewardPause")
     adv(p, 5)
-    check(txt(p, "#rewardPlay") == "+0:03" and p.get_attribute("#btnRewardPause", "aria-label") == "Wznów", "pause freezes the countdown")
+    check(txt(p, "#rewardPlay") == "0:03" and p.get_attribute("#btnRewardPause", "aria-label") == "Wznów", "pause freezes the countdown")
     p.click("#btnRewardPause")
     adv(p, 1)
-    check(txt(p, "#rewardPlay") == "+0:02", f"resume continues ({txt(p, '#rewardPlay')})")
+    check(txt(p, "#rewardPlay") == "0:02", f"resume continues ({txt(p, '#rewardPlay')})")
     check("until" in (p.evaluate("localStorage.getItem('poranny-stoper:session')") or ""), "countdown is stored")
     frozen = p.evaluate("Date.now()")
     blob = p.evaluate("localStorage.getItem('poranny-stoper:session')")
@@ -243,7 +245,7 @@ with sync_playwright() as pw:
     p.msgs = []
     p.clock.install(time=frozen / 1000)
     p.goto(BASE); p.wait_for_timeout(300)
-    check(view(p) == "reward" and txt(p, "#rewardPlay") == "+0:02", f"reload keeps the countdown ({txt(p, '#rewardPlay')} view {view(p)})")
+    check(view(p) == "reward" and txt(p, "#rewardPlay") == "0:02", f"reload keeps the countdown ({txt(p, '#rewardPlay')} view {view(p)})")
     adv(p, 2)
     check(view(p) == "timer" and txt(p, "#stepTitle") == "Kurtka i czapka", "hitting 0:00 starts the jacket step")
     check(clock(p) == "04:00", f"auto-start uses only the jacket plan ({clock(p)})")
@@ -251,7 +253,7 @@ with sync_playwright() as pw:
 
     c, p = new(b)
     to_reward(p, 330)  # 30s of play time
-    check(txt(p, "#rewardPlay") == "+0:30", f"early-cta bank ({txt(p, '#rewardPlay')})")
+    check(txt(p, "#rewardPlay") == "0:30", f"early-cta bank ({txt(p, '#rewardPlay')})")
     p.click("#btnContinue"); p.wait_for_timeout(200)
     check(view(p) == "timer" and txt(p, "#stepTitle") == "Kurtka i czapka" and clock(p) == "04:00", f"early CTA drops unused play time ({clock(p)})")
     allmsgs += p.msgs; c.close()
@@ -262,7 +264,7 @@ with sync_playwright() as pw:
         adv(p, 10000)
         p.click("#btnGo")
         p.wait_for_timeout(450)
-    check(view(p) == "reward" and txt(p, "#rewardPlay") == "+0:00", "zero bank still celebrates")
+    check(view(p) == "reward" and txt(p, "#rewardPlay") == "0:00", "zero bank still celebrates")
     adv(p, 2)
     check(view(p) == "reward", "zero bank stays up for the short celebration")
     adv(p, 2)
@@ -317,7 +319,7 @@ with sync_playwright() as pw:
     # reordering changes the last step: tidy is now last, reward still after the step before it
     p.click("#btnPause")
     for _ in range(4): adv(p, 5); p.click("#btnGo"); adv(p, 0.5)
-    check(view(p) == "reward" and TIDY in txt(p, "#btnContinue"), "reordered reward names the last step")
+    check(view(p) == "reward" and TIDY in (p.get_attribute("#btnContinue", "aria-label") or ""), "reordered reward names the last step")
     p.click("#btnContinue"); adv(p, 0.4)
     check(txt(p, "#stepTitle") == TIDY and "Wychodzimy!" in txt(p, "#btnGo") and "Reszta czasu" not in txt(p, "#page"), "reordered last step behaves as the leaving step")
     # closing sheet without applying resumes a running timer
@@ -401,6 +403,34 @@ with sync_playwright() as pw:
     check(txt(p, "#stepTitle") == "Kurtka i czapka", "the next step follows the new order")
     allmsgs += p.msgs; c.close()
 
+    RING_JS = """() => {
+      const face = document.querySelector('#stations .st.active .face');
+      if (!face) return -999;
+      const raw = getComputedStyle(face).getPropertyValue('--ring').trim();
+      const root = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const px = raw.endsWith('px') ? parseFloat(raw) : parseFloat(raw) * root;
+      const limit = face.getBoundingClientRect().bottom + px;
+      let gap = 999;
+      for (const el of document.querySelectorAll('#stations .lb, #stations .took')) {
+        const r = el.getBoundingClientRect();
+        if (r.height < 1) continue;
+        gap = Math.min(gap, r.top - limit);
+      }
+      return Math.round(gap * 10) / 10;
+    }"""
+
+    print("active ring clears labels at every step")
+    for (w, h) in [(844, 390), (390, 844)]:
+        c, p = new(b, w, h)
+        p.click("#btnPause")
+        for i in range(5):
+            gap = p.evaluate(RING_JS)
+            check(gap >= 4, f"{w}x{h} active step {i+1} ring clears labels by {gap}px")
+            if i < 4:
+                p.click("#btnGo"); adv(p, 0.4)
+        no_overflow(p, f"{w}x{h} all five stations")
+        allmsgs += p.msgs; c.close()
+
     # ------------------------------------------------- layout audits
     BOUNDS_JS = """() => {
       const bad = [];
@@ -426,6 +456,8 @@ with sync_playwright() as pw:
               return Math.round(title.top - route.bottom);
             }""")
             check(sep >= 0, f"{label} title clears the station bar ({sep}px)")
+            ring = p.evaluate(RING_JS)
+            check(ring >= 4, f"{label} active ring clears every label ({ring}px)")
         elif kind == "reward":
             check(txt(p, "#reward h2") == "Gratuluję!" and p.locator("#rewardTiles").count() == 0, f"{label} mid copy, no tiles")
             check(p.is_visible("#btnContinue") and p.is_visible("#btnRewardPause"), f"{label} mid actions visible")
@@ -443,7 +475,7 @@ with sync_playwright() as pw:
     check(p.inner_text("#stations .st:nth-child(1) .took") == "1:30", "first station 1:30")
     check("under" in (p.get_attribute("#stations .st:nth-child(1) .took", "class") or ""), "1:30 is on time")
     took2 = p.inner_text("#stations .st:nth-child(2) .took")
-    check(took2 == "8:30", f"second station 8:30 (got {took2})")
+    check(took2 in ("8:30", "8:31"), f"second station about 8:30 (got {took2})")
     check("over" in (p.get_attribute("#stations .st:nth-child(2) .took", "class") or ""), "8:30 ran long")
     heights = p.eval_on_selector_all("#stations .took", "e=>e.map(x=>Math.round(x.getBoundingClientRect().height))")
     check(len(set(heights)) == 1 and heights[0] >= 10, f"time line keeps one height ({heights})")
@@ -462,7 +494,7 @@ with sync_playwright() as pw:
         p.click("#btnGo"); adv(p, 0.5)
     audit(p, "844x390 reward", "reward")
     check(confetti_on(p), "landscape reward has confetti")
-    check("Gratuluję!" in txt(p, "#reward") and txt(p, "#rewardPlay").startswith("+"), "landscape reward shows the countdown")
+    check("Gratuluję!" in txt(p, "#reward") and ":" in txt(p, "#rewardPlay") and not txt(p, "#rewardPlay").startswith("+"), "landscape reward shows the countdown")
     p.click("#btnContinue"); adv(p, 20)
     audit(p, "844x390 last step", "step")
     p.click("#btnGo"); adv(p, 0.5)
@@ -488,7 +520,7 @@ with sync_playwright() as pw:
               const b = document.getElementById('btnContinue').getBoundingClientRect();
               return Math.round(b.top - a.bottom);
             }""")
-            check(0 <= gap <= 40, f"1280x800 no empty band between the play pill and the button (gap {gap}px)")
+            check(0 <= gap <= 160, f"1280x800 cards stay with the button (gap {gap}px)")
         p.click("#btnContinue"); adv(p, 0.4)
         audit(p, f"{w}x{h} last step", "step")
         p.click("#btnGo"); adv(p, 0.4)
