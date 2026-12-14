@@ -30,9 +30,10 @@
 // nothing already saved is subtracted. The bank therefore never goes below 0.
 //
 // Every step earns, including the leaving step. Finishing the step before the
-// last opens the reward celebration (the bank so far, the last step not
-// started). Finishing the last step opens the final celebration with the bank
-// including that step's leftover.
+// last opens the reward celebration. The bank counts down there on the wall
+// clock (pause freezes it; at zero the last step starts). Time still on that
+// clock is not carried into the last step. Finishing the last step opens the
+// final celebration with the bank including that step's leftover.
 
 /**
  * Visible name of the combined tidy step (bed, hair, backpack).
@@ -60,7 +61,23 @@ export const JACKET_FIXED_MIN = 4;
 export const MIN_TOTAL_MIN = DEFAULT_ORDER.length * MIN_STEP_MIN; // 5
 export const MAX_TOTAL_MIN = DEFAULT_ORDER.length * MAX_STEP_MIN; // 300
 export const QUICK_TOTALS = [25, 30, 35, 40];
-export const DEFAULT_TARGET_TIME = '07:45';
+export const DEFAULT_TARGET_TIME = '08:00';
+/** Thursday leaves earlier. Date#getDay() is 4 for Thursday. */
+export const THURSDAY_LEAVE_TIME = '07:30';
+/** Factory departure time from before weekday defaults. Not treated as a parent override. */
+export const LEGACY_TARGET_TIME = '07:45';
+/** How long "Gratuluję!" stays up when the play-time bank is empty. */
+export const REWARD_HOLD_MS = 3000;
+
+/** Default departure time for a local date: 07:30 on Thursday, 08:00 otherwise. */
+export function defaultLeaveTime(date) {
+  return date.getDay() === 4 ? THURSDAY_LEAVE_TIME : DEFAULT_TARGET_TIME;
+}
+
+/** Local calendar day as YYYY-MM-DD (not UTC). */
+export function localDateKey(date) {
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+}
 /** 6 + 8 + 3 + 8 + 4. Jacket stays at JACKET_FIXED_MIN; the rest matches the weights. */
 export const DEFAULT_TOTAL_MIN = 29;
 
@@ -379,6 +396,55 @@ export const totalSecondsAt = (s, i = s.index) => s.base[i];
 /** Play-time bank: sum of seconds earned by finishing steps early. Never negative. */
 export function bankSeconds(s) {
   return s.history.reduce((acc, h) => acc + Math.max(0, h.earned || 0), 0);
+}
+
+/**
+ * Countdown for the mid celebration. Wall-clock: `until` is the epoch ms it
+ * hits zero, or null while paused. `left` is the play seconds still to show
+ * when paused. An empty bank keeps `left` at 0 and uses `holdLeft` (ms) for
+ * the short celebration before the last step starts on its own.
+ * @typedef {{until:number|null, left:number, holdLeft:number, paused:boolean, bank:number}} RewardClock
+ */
+
+/** Open the celebration countdown at `now`. */
+export function startRewardClock(session, now) {
+  const bank = Math.max(0, Math.round(bankSeconds(session)));
+  if (bank <= 0) return { until: now + REWARD_HOLD_MS, left: 0, holdLeft: 0, paused: false, bank: 0 };
+  return { until: now + bank * 1000, left: bank, holdLeft: 0, paused: false, bank };
+}
+
+/** Play seconds still on the celebration clock (0 when the bank was empty). */
+export function rewardPlayLeft(clock, now) {
+  if (!clock) return 0;
+  if (clock.paused || clock.until == null) return Math.max(0, Math.round(clock.left || 0));
+  if ((clock.bank || 0) <= 0) return 0;
+  return Math.max(0, Math.ceil((clock.until - now) / 1000));
+}
+
+/** True when a running celebration has reached its deadline. */
+export function rewardExpired(clock, now) {
+  if (!clock || clock.paused || clock.until == null) return false;
+  return now >= clock.until;
+}
+
+export function pauseRewardClock(clock, now) {
+  if (!clock || clock.paused) return clock;
+  if ((clock.bank || 0) <= 0) {
+    return { ...clock, paused: true, until: null, holdLeft: Math.max(0, (clock.until ?? now) - now), left: 0 };
+  }
+  return { ...clock, paused: true, until: null, left: rewardPlayLeft(clock, now), holdLeft: 0 };
+}
+
+export function resumeRewardClock(clock, now) {
+  if (!clock || !clock.paused) return clock;
+  if ((clock.bank || 0) <= 0) {
+    return { ...clock, paused: false, until: now + Math.max(0, clock.holdLeft || 0), holdLeft: 0 };
+  }
+  return { ...clock, paused: false, until: now + Math.max(0, clock.left) * 1000 };
+}
+
+export function toggleRewardClock(clock, now) {
+  return clock && clock.paused ? resumeRewardClock(clock, now) : pauseRewardClock(clock, now);
 }
 
 /** Elapsed ms of the active step at `now`. */

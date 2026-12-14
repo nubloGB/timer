@@ -305,6 +305,14 @@ h2 {
 }
 .play .num sup { font-size: .55em; vertical-align: .45em; margin-right: .04em; }
 .play .cap { font-size: 1.15rem; font-weight: 800; line-height: 1.1; }
+.head-actions { display: flex; align-items: center; gap: .4rem; flex: none; }
+.reward-copy { display: flex; flex-direction: column; gap: .15rem; min-width: 0; }
+.lead { font-size: 1.15rem; font-weight: 800; line-height: 1.15; }
+.hero {
+  font-weight: 900; font-size: clamp(48px, 3.6rem, 88px); line-height: .92;
+  letter-spacing: -.03em; font-variant-numeric: tabular-nums lining-nums;
+}
+#reward { justify-content: center; gap: .4rem; }
 .celebrate.big { justify-content: center; gap: .9rem; }
 .celebrate.big .tile .face { width: 3.6rem; height: 3.6rem; }
 .cont {
@@ -327,6 +335,7 @@ h2 {
   .celebrate.big .play > .ic { width: 4.4rem; height: 4.4rem; }
   .celebrate.big .play .cap { font-size: 1.2rem; }
   .celebrate { justify-content: flex-start; gap: .4rem; }
+  .hero { font-size: clamp(44px, 3.2rem, 72px); }
   .celebrate.big { justify-content: center; gap: .75rem; }
   .celebrate.big .tile .face { width: 3.8rem; height: 3.8rem; }
   .celebrate.big .tile .t { font-size: 2.4rem; }
@@ -346,6 +355,8 @@ h2 {
   .clock { font-size: clamp(72px, 5.2rem, 110px); }
   .celebrate { gap: .28rem; justify-content: center; }
   h2 { font-size: 1.7rem; }
+  .hero { font-size: clamp(32px, 2.2rem, 48px); }
+  .lead { font-size: .9rem; }
   .tile { padding: .25rem .1rem .2rem; }
   .tile .face, .celebrate.big .tile .face { width: 2.2rem; height: 2.2rem; }
   .tile .t { font-size: 1.35rem; }

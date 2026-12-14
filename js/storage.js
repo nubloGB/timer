@@ -8,6 +8,10 @@ import {
   DEFAULT_ORDER,
   DEFAULT_TARGET_TIME,
   DEFAULT_TOTAL_MIN,
+  LEGACY_TARGET_TIME,
+  THURSDAY_LEAVE_TIME,
+  defaultLeaveTime,
+  localDateKey,
   JACKET_FIXED_MIN,
   MAX_STEP_MIN,
   MAX_TOTAL_MIN,
@@ -19,6 +23,8 @@ import {
 } from './timer.js';
 
 export const STORAGE_KEY = 'poranny-stoper:settings';
+/** Reward countdown, so a reload continues it from the wall clock. */
+export const SESSION_KEY = 'poranny-stoper:session';
 export const SCHEMA_VERSION = 4;
 
 /**
@@ -49,6 +55,8 @@ export const SCHEMA3_DEFAULT_MINUTES = { dress: 6, breakfast: 8, teeth: 3, tidy:
  * @property {number} v                      schema version
  * @property {'target'|'total'} mode         "Do godziny" | "Łączny czas"
  * @property {string} targetTime             "HH:MM" departure time
+ * @property {string} targetDay              local YYYY-MM-DD the override applies to
+ * @property {boolean} targetOverride        parent changed the leave time for targetDay
  * @property {number} totalMinutes           sum of `minutes` (kept for convenience)
  * @property {string[]} order                step ids in order
  * @property {Record<string, number>} minutes minutes by step id (1..60)
@@ -64,6 +72,8 @@ export function defaultSettings() {
     v: SCHEMA_VERSION,
     mode: 'total',
     targetTime: DEFAULT_TARGET_TIME,
+    targetDay: '',
+    targetOverride: false,
     totalMinutes: sumMinutes(minutes, order),
     order,
     minutes,
@@ -142,17 +152,79 @@ export function sanitizeSettings(raw) {
   const targetTime = typeof raw.targetTime === 'string' && parseTime(raw.targetTime) !== null
     ? String(raw.targetTime).padStart(5, '0')
     : def.targetTime;
+  const targetDay = typeof raw.targetDay === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.targetDay) ? raw.targetDay : '';
   const total = sumMinutes(minutes, order);
 
   return {
     v: SCHEMA_VERSION,
     mode,
     targetTime,
+    targetDay,
+    targetOverride: raw.targetOverride === true,
     totalMinutes: Math.min(MAX_TOTAL_MIN, Math.max(MIN_TOTAL_MIN, total)),
     order,
     minutes,
     manual: raw.manual === true,
   };
+}
+
+const isFactoryLeaveTime = (time) => time === DEFAULT_TARGET_TIME || time === THURSDAY_LEAVE_TIME || time === LEGACY_TARGET_TIME;
+
+/**
+ * Leave time for `date`. A parent override applies only on `targetDay`;
+ * any other day uses the weekday default (Thursday 07:30, otherwise 08:00).
+ * An older save that stored a custom time and no day is honored for `date` once.
+ * @param {Settings} settings
+ * @param {Date} date
+ * @returns {Settings}
+ */
+export function settleLeaveTime(settings, date) {
+  const today = localDateKey(date);
+  const weekday = defaultLeaveTime(date);
+  const time = settings.targetTime;
+  if (settings.targetOverride === true && settings.targetDay === today && parseTime(time) !== null) {
+    return { ...settings, targetTime: time, targetDay: today, targetOverride: true };
+  }
+  const legacyCustom = !settings.targetDay && settings.targetOverride !== true
+    && parseTime(time) !== null && !isFactoryLeaveTime(time);
+  if (legacyCustom) return { ...settings, targetTime: time, targetDay: today, targetOverride: true };
+  return { ...settings, targetTime: weekday, targetDay: today, targetOverride: false };
+}
+
+/** Persist the reward countdown. Returns false (never throws) if storage is blocked. */
+export function saveRun(storage, run) {
+  try {
+    storage.setItem(SESSION_KEY, JSON.stringify(run));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Restore a reward countdown, or null when there is nothing usable. */
+export function loadRun(storage) {
+  try {
+    const text = storage.getItem(SESSION_KEY);
+    if (text == null) return null;
+    const raw = JSON.parse(text);
+    const s = raw && raw.session;
+    const reward = raw && raw.reward;
+    if (!s || s.status !== 'reward' || !Array.isArray(s.order) || !Array.isArray(s.base) || !Array.isArray(s.history)) return null;
+    if (!reward || typeof reward !== 'object') return null;
+    if (reward.paused !== true && typeof reward.until !== 'number') return null;
+    return { session: s, reward };
+  } catch {
+    return null;
+  }
+}
+
+export function clearRun(storage) {
+  try {
+    storage.removeItem(SESSION_KEY);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** Load settings; any problem (missing, corrupt JSON, blocked storage) -> defaults. */

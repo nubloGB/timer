@@ -50,11 +50,18 @@
 
     <section class="celebrate" id="reward" aria-label="Nagroda przed ostatnim krokiem">
       <div class="head">
-        <h2>Brawo!</h2>
-        <button class="again" id="btnAgain" type="button" aria-label="Zacznij od nowa"></button>
+        <h2>Gratuluję!</h2>
+        <div class="head-actions">
+          <button class="btn sec" id="btnRewardPause" type="button" aria-label="Pauza"></button>
+          <button class="again" id="btnAgain" type="button" aria-label="Zacznij od nowa"></button>
+        </div>
       </div>
-      <div class="tiles" id="rewardTiles" role="list" aria-label="Czas każdego kroku"></div>
-      <div class="play" id="rewardPlay" role="status"></div>
+      <div class="reward-copy">
+        <p class="lead">Przygotowanie do szkoły zajęło ci</p>
+        <div class="hero" id="prepTime">00:00</div>
+        <p class="lead">Teraz czas na zabawę</p>
+        <div class="hero plus" id="rewardPlay" role="timer">+0:00</div>
+      </div>
       <button class="cont" id="btnContinue" type="button"></button>
     </section>
 
@@ -85,7 +92,7 @@
           <span class="l">Wychodzimy o</span>
           <div class="pr">
             <button type="button" id="targetMinus" aria-label="5 minut wcześniej"></button>
-            <div class="tm" id="targetTime" aria-live="polite">07:45</div>
+            <div class="tm" id="targetTime" aria-live="polite">08:00</div>
             <button type="button" id="targetPlus" aria-label="5 minut później"></button>
           </div>
         </div>
