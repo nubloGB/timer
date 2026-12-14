@@ -46,30 +46,40 @@
 // time. When a step goes overtime it stays at 00:00, carries 0 and "resets"
 // the pool - overtime is never a debt on the following steps.
 //
-// Finishing the step BEFORE the last (index n-2, the 3rd of 4) does not start
-// the last step. Status becomes 'reward': the celebration shows
-// savedSeconds = remaining of that step (the pool saved on the first three
-// positions) and leavingSeconds = base[last] + that pool. continueFromReward()
+// Finishing the step BEFORE the last (index n-2, whatever the step count) does
+// not start the last step. Status becomes 'reward': the celebration shows
+// savedSeconds = remaining of that step (the pool saved on every earlier
+// position) and leavingSeconds = base[last] + that pool. continueFromReward()
 // then starts the last step. The last step only counts down — it earns nothing.
-// Finishing it sets status 'done', the calm "we're leaving" state.
-// savedSeconds stays the pool from before the last step; leftover time on the
-// last step is not added, and the celebration is not shown again.
+// Finishing it sets status 'done': the final celebration (confetti, per-step
+// times, total morning time). savedSeconds stays the pool from before the last
+// step; leftover time on the last step is not added to that pool.
+
+/**
+ * Visible name of the combined tidy step (bed, hair, backpack).
+ * Station pill, title, settings row and reward list all read this one constant.
+ */
+export const TIDY_LABEL = 'Łóżko, włosy, plecak';
 
 export const STEP_DEFS = {
-  breakfast: { id: 'breakfast', name: 'Śniadanie', short: 'Śniadanie', icon: 'mug', weight: 10 },
+  breakfast: { id: 'breakfast', name: 'Śniadanie', short: 'Śniadanie', icon: 'mug', weight: 8 },
   teeth: { id: 'teeth', name: 'Mycie zębów', short: 'Zęby', icon: 'brush', weight: 3 },
-  dress: { id: 'dress', name: 'Ubieranie się', short: 'Ubieranie', icon: 'shirt', weight: 7 },
+  dress: { id: 'dress', name: 'Ubieranie się', short: 'Ubieranie', icon: 'shirt', weight: 6 },
+  tidy: { id: 'tidy', name: TIDY_LABEL, short: TIDY_LABEL, icon: 'tidy', weight: 8 },
   jacket: { id: 'jacket', name: 'Kurtka i czapka', short: 'Kurtka', icon: 'hat', weight: 5 },
 };
 
-export const DEFAULT_ORDER = ['dress', 'breakfast', 'teeth', 'jacket'];
+/** One countdown, three bear scenes. Drop-in SVG keys in art.js SCENES. */
+export const TIDY_SCENES = ['tidy_bed', 'tidy_hair', 'tidy_backpack'];
+
+export const DEFAULT_ORDER = ['dress', 'breakfast', 'teeth', 'tidy', 'jacket'];
 export const MIN_STEP_MIN = 1;
 export const MAX_STEP_MIN = 60;
-export const MIN_TOTAL_MIN = DEFAULT_ORDER.length * MIN_STEP_MIN; // 4
-export const MAX_TOTAL_MIN = DEFAULT_ORDER.length * MAX_STEP_MIN; // 240
-export const QUICK_TOTALS = [20, 25, 30, 35];
+export const MIN_TOTAL_MIN = DEFAULT_ORDER.length * MIN_STEP_MIN; // 5
+export const MAX_TOTAL_MIN = DEFAULT_ORDER.length * MAX_STEP_MIN; // 300
+export const QUICK_TOTALS = [25, 30, 35, 40];
 export const DEFAULT_TARGET_TIME = '07:45';
-export const DEFAULT_TOTAL_MIN = 25;
+export const DEFAULT_TOTAL_MIN = 30;
 
 // ---------------------------------------------------------------------------
 // Formatting helpers
@@ -112,7 +122,13 @@ export function dayName(date) {
  * Step names in the locative case ("na ..."), used by the reward pill.
  * "na ubieraniu, jedzeniu i zębach".
  */
-export const STEP_LOCATIVE = { breakfast: 'jedzeniu', teeth: 'zębach', dress: 'ubieraniu', jacket: 'kurtce' };
+export const STEP_LOCATIVE = {
+  breakfast: 'jedzeniu',
+  teeth: 'zębach',
+  dress: 'ubieraniu',
+  tidy: 'łóżku, włosach i plecaku',
+  jacket: 'kurtce',
+};
 
 /** Join Polish list items: "A", "A i B", "A, B i C". */
 export function joinPolish(items) {
@@ -122,9 +138,9 @@ export function joinPolish(items) {
 
 /**
  * Text of the yellow reward pill.
- * Names the steps BEFORE the last one, in the current order, e.g.
- * "Zaoszczędziliście 13:49 na ubieraniu, jedzeniu i zębach!" - or, with nothing
- * saved, the unchanged "Wszystko gotowe na czas — super poranek!".
+ * Names every step BEFORE the last one, in the current order, e.g.
+ * "Zaoszczędziliście 13:49 na ubieraniu, jedzeniu, zębach i łóżku, włosach i plecaku!"
+ * - or, with nothing saved, "Wszystko gotowe na czas — super poranek!".
  */
 export function savedTimeText(savedSeconds, order = DEFAULT_ORDER) {
   if (!(savedSeconds > 0)) return 'Wszystko gotowe na czas — super poranek!';
@@ -134,12 +150,21 @@ export function savedTimeText(savedSeconds, order = DEFAULT_ORDER) {
 
 /**
  * Line under the celebration: total time now available for the last step
- * (its base duration plus every bonus second carried from the first three).
+ * (its base duration plus every bonus second carried from the earlier steps).
  * The step name is quoted so it stays a label in any order.
  * `Na „Kurtka i czapka” zostało 12:05`
  */
 export function rewardBudgetText(totalSeconds, stepName) {
   return `Na „${stepName}” zostało ${formatClock(totalSeconds)}`;
+}
+
+const POLISH_COUNT = [null, 'Jeden', 'Dwa', 'Trzy', 'Cztery', 'Pięć', 'Sześć', 'Siedem', 'Osiem', 'Dziewięć', 'Dziesięć'];
+
+/** "Brawo! Cztery kroki zrobione!" — count is how many steps are already done. */
+export function rewardTitle(count) {
+  const n = POLISH_COUNT[count] || String(count);
+  if (count === 1) return `Brawo! ${n} krok zrobiony!`;
+  return `Brawo! ${n} kroki zrobione!`;
 }
 
 /** Minutes -> "HH:MM". */
@@ -236,6 +261,30 @@ export function secOfDay(date) {
   return date.getHours() * 3600 + date.getMinutes() * 60 + date.getSeconds();
 }
 
+/** Device-local wall clock, 24h "HH:MM" (seconds ignored). */
+export function formatWallClock(date) {
+  return `${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
+}
+
+/**
+ * Which tidy illustration to show. The step's planned time (base + bonus
+ * already on the clock) is split into three equal parts:
+ *   [0, 1/3) tidy_bed, [1/3, 2/3) tidy_hair, [2/3, …] tidy_backpack.
+ * Overtime stays on the last scene. `plannedMs <= 0` also stays on the last.
+ */
+export function tidySubsceneIndex(elapsedMs, plannedMs) {
+  const last = TIDY_SCENES.length - 1;
+  if (!(plannedMs > 0) || elapsedMs >= plannedMs) return last;
+  if (elapsedMs <= 0) return 0;
+  return Math.min(last, Math.floor((elapsedMs / plannedMs) * TIDY_SCENES.length));
+}
+
+/** Scene id for the tidy step at `now`, or null when `s` is not on tidy. */
+export function tidySceneFor(s, now) {
+  if (s.status !== 'active' || STEP_DEFS[s.order[s.index]]?.id !== 'tidy') return null;
+  return TIDY_SCENES[tidySubsceneIndex(elapsedMsAt(s, now), totalSecondsAt(s) * 1000)];
+}
+
 /**
  * Durations (minutes by id) to use when a session starts.
  * - "Łączny czas" and manually edited durations: use the stored values.
@@ -261,11 +310,16 @@ export function adjustStep(draft, id, delta) {
   return { ...draft, minutes, totalMinutes: sumMinutes(minutes, draft.order), manual: true };
 }
 
-/** Move a step one position up (-1) or down (+1). Out-of-range is a no-op. */
-export function moveStep(draft, id, dir) {
+/**
+ * Move a step one position up (-1) or down (+1). Out-of-range is a no-op.
+ * `locked` is how many leading steps are frozen (already done, plus the one
+ * in progress). A frozen step cannot move, and nothing can swap into that prefix.
+ */
+export function moveStep(draft, id, dir, locked = 0) {
   const i = draft.order.indexOf(id);
   const j = i + dir;
   if (i < 0 || j < 0 || j >= draft.order.length) return draft;
+  if (i < locked || j < locked) return draft;
   const order = draft.order.slice();
   [order[i], order[j]] = [order[j], order[i]];
   return { ...draft, order };
@@ -299,7 +353,7 @@ export function applyTarget(draft, targetTime, nowSec) {
  * @property {'active'|'reward'|'done'} status
  *   active: a step is running or paused
  *   reward: celebration after the step before last; the last step is armed but not started
- *   done:   calm leaving state after the last step
+ *   done:   final celebration after the last step
  * @property {{elapsedMs:number, carried:number}[]} history  completed positions
  * @property {number} savedSeconds      pool saved on the steps before the last
  */
@@ -378,10 +432,10 @@ export const togglePause = (s, now) => (isRunning(s) ? pause(s, now) : resume(s,
  * Finish the active step.
  * - Steps before the last-but-one: unused whole seconds become `bonusIn` of
  *   the next step, which starts running immediately.
- * - The step before the last (3rd of 4): same carry, but status becomes
- *   'reward' and the last step does NOT start until continueFromReward().
- *   savedSeconds is that carry (time saved on the first three positions).
- * - Last step: nothing is earned. Status becomes 'done' (leaving).
+ * - The step before the last: same carry, but status becomes 'reward' and the
+ *   last step does NOT start until continueFromReward(). savedSeconds is that
+ *   carry (time saved on every step before the last).
+ * - Last step: nothing is earned. Status becomes 'done' (final celebration).
  *   savedSeconds stays the pool already stored on the way in.
  */
 export function completeStep(s, now) {
@@ -457,6 +511,69 @@ export function goBackTo(s, target, now) {
   return cur;
 }
 
+/**
+ * How many leading steps cannot be reordered.
+ * Ready (not started): 0. In progress: completed + the current step.
+ * Reward: every finished step; the last one is armed but not started, so it
+ * stays movable (it is the only upcoming step). Done: all of them.
+ */
+export function lockedStepCount(s) {
+  if (!s) return 0;
+  if (s.status === 'done') return s.order.length;
+  if (s.status === 'reward') return s.history.length;
+  if (isReady(s)) return 0;
+  return s.index + 1;
+}
+
+/**
+ * Reorder steps that have not happened yet, without touching the running clock.
+ * `order` must keep the locked prefix and be a permutation of the current ids.
+ * Locked positions keep their base seconds and their carried bonus. Unlocked
+ * positions keep their own base (durations travel with the step id) unless
+ * `minutes` gives a new whole-minute value. bonusIn stays positional: the
+ * carry already armed for the current/next slot is not wiped, and future
+ * slots stay 0. Elapsed, history, index, runningSince, status and savedSeconds
+ * are unchanged. An illegal order returns `s` itself.
+ */
+export function applyUpcoming(s, order, minutes) {
+  const locked = lockedStepCount(s);
+  if (!Array.isArray(order) || order.length !== s.order.length) return s;
+  for (let i = 0; i < locked; i++) if (order[i] !== s.order[i]) return s;
+  const seen = new Set(order);
+  if (seen.size !== s.order.length || s.order.some((id) => !seen.has(id))) return s;
+  const baseById = {};
+  s.order.forEach((id, i) => { baseById[id] = s.base[i]; });
+  const base = order.map((id, i) => {
+    if (i < locked) return s.base[i];
+    const v = minutes ? minutes[id] : undefined;
+    if (typeof v === 'number' && Number.isInteger(v)) return Math.round(clamp(v, MIN_STEP_MIN, MAX_STEP_MIN) * 60);
+    return baseById[id];
+  });
+  const sameOrder = order.every((id, i) => id === s.order[i]);
+  const sameBase = base.every((b, i) => b === s.base[i]);
+  if (sameOrder && sameBase) return s;
+  return { ...s, order: order.slice(), base, bonusIn: s.bonusIn.slice() };
+}
+
+/** Whole seconds a completed step actually ran (bonus time included, pauses excluded). */
+export function elapsedSecondsOf(ms) {
+  return Math.max(0, Math.round(ms / 1000));
+}
+
+/**
+ * Completed steps in order, with the time they took and the plan they were
+ * given (base + bonus that was on the clock). `under` is a star: finished
+ * strictly faster than that plan.
+ */
+export function completedSteps(s) {
+  return s.history.map((h, i) => {
+    const id = s.order[i];
+    const planned = s.base[i] + s.bonusIn[i];
+    const elapsed = elapsedSecondsOf(h.elapsedMs);
+    return { id, def: STEP_DEFS[id], elapsed, planned, under: elapsed < planned };
+  });
+}
+
 /** Visual state of station i: 'done' | 'active' | 'next'. */
 export function stationState(s, i) {
   if (s.status === 'done') return 'done';
@@ -467,7 +584,7 @@ export function stationState(s, i) {
 
 /**
  * What a tap on station i does:
- *  - reward screen: the last station continues into step 4; any earlier one goes back
+ *  - reward screen: the last station continues into the last step; any earlier one goes back
  *  - the active or the next station -> 'complete' (finish the current step)
  *  - an earlier station              -> 'back'
  *  - anything further ahead          -> 'none' (can't skip steps)
@@ -517,14 +634,16 @@ export function describe(s, now) {
   const nextDef = last ? null : STEP_DEFS[s.order[i + 1]];
   const bonusIn = s.bonusIn[i];
   const lastId = s.order[n - 1];
+  const completed = completedSteps(s);
   return {
     done,
     reward,
-    phase: done ? 'leaving' : reward ? 'reward' : 'step',
+    phase: done ? 'final' : reward ? 'reward' : 'step',
     index: i,
     stepNumber: i + 1,
     stepCount: n,
     def,
+    sceneId: done ? 'jacket' : reward ? 'reward' : (def.id === 'tidy' ? tidySceneFor(s, now) : def.id),
     isLast: onLastStep,
     ready: isReady(s),
     running: isRunning(s),
@@ -545,6 +664,14 @@ export function describe(s, now) {
     savedSeconds: reward || done ? s.savedSeconds : s.bonusIn[i],
     leavingSeconds: s.base[n - 1] + s.bonusIn[n - 1],
     lastDef: STEP_DEFS[lastId],
-    stations: s.order.map((id, k) => ({ id, def: STEP_DEFS[id], state: stationState(s, k), action: stationAction(s, k) })),
+    completed,
+    totalElapsed: completed.reduce((acc, step) => acc + step.elapsed, 0),
+    stations: s.order.map((id, k) => ({
+      id,
+      def: STEP_DEFS[id],
+      state: stationState(s, k),
+      action: stationAction(s, k),
+      elapsedSeconds: k < s.history.length ? elapsedSecondsOf(s.history[k].elapsedMs) : null,
+    })),
   };
 }

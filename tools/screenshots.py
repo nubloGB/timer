@@ -51,20 +51,21 @@ with sync_playwright() as pw:
         p.click("#btnPause"); advance(p, 280)
         shot(p, name); all_msgs += m; c.close()
 
-    # --- phone landscape: step 1, reward after step 3, step 4, leaving
+    # --- phone landscape: step 1, reward after the step before last, last step, final
     c, p, m = ctx(b, 844, 390)
     p.click("#btnPause"); advance(p, 280)
     shot(p, "landscape-844x390-step1.png")
     go(p, 0)                                  # step 1 done with bonus
     advance(p, 30); go(p, 0)                  # step 2
-    advance(p, 60); go(p, 0)                  # step 3 -> reward
+    advance(p, 30); go(p, 0)                  # step 3
+    advance(p, 30); go(p, 0)                  # step 4 -> reward
     print("reward:", p.inner_text("#savedPill").replace("\n", " "), "|", p.inner_text("#btnContinue").replace("\n", " | "))
     shot(p, "landscape-844x390-reward.png")
     p.click("#btnContinue"); advance(p, 0.6)
     print("last-step button:", p.inner_text("#btnGo").replace("\n", " | "), "| pills:", p.inner_text("#pills").replace("\n", " / "))
-    shot(p, "landscape-844x390-step4.png")
+    shot(p, "landscape-844x390-last.png")
     go(p, 20)
-    shot(p, "landscape-844x390-leaving.png")
+    shot(p, "landscape-844x390-final.png")
     all_msgs += m; c.close()
 
     # --- phone portrait
@@ -78,12 +79,12 @@ with sync_playwright() as pw:
     p.click("#openSettings"); p.click("#tabTotal"); p.click("[data-total='30']")
     shot(p, "portrait-390x844-settings-total.png")
     p.keyboard.press("Escape")
-    advance(p, 1); go(p, 0); go(p, 30); go(p, 30)
+    advance(p, 1); go(p, 0); go(p, 20); go(p, 20); go(p, 20)
     shot(p, "portrait-390x844-reward.png")
     p.click("#btnContinue"); advance(p, 0.6)
-    shot(p, "portrait-390x844-step4.png")
+    shot(p, "portrait-390x844-last.png")
     go(p, 20)
-    shot(p, "portrait-390x844-leaving.png")
+    shot(p, "portrait-390x844-final.png")
     all_msgs += m; c.close()
     b.close()
     print("console warnings/errors:", all_msgs)

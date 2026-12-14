@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 358 500" preserveAspectRatio="xMidYMax slice" role="img" aria-label="Miś ściele łóżko: poprawia kołdrę i poduszkę w słonecznej sypialni"><defs>
+<linearGradient id="a5w" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#EBE2F7"/><stop offset="1" stop-color="#D8C9EC"/></linearGradient>
+<linearGradient id="a5sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9ED8EE"/><stop offset="1" stop-color="#D9F1F4"/></linearGradient>
+<radialGradient id="a5sun"><stop offset="0" stop-color="#FFE08A"/><stop offset="1" stop-color="#FFC54D"/></radialGradient>
+<pattern id="a5dots" width="26" height="26" patternUnits="userSpaceOnUse"><circle cx="6" cy="6" r="2.200" fill="#fff" opacity=".35"/><circle cx="19" cy="19" r="2.200" fill="#fff" opacity=".35"/></pattern>
+<pattern id="a5gin" width="30" height="30" patternUnits="userSpaceOnUse"><rect width="30" height="30" fill="#FFF7EA"/><rect width="15" height="30" fill="#F4B7A3" opacity=".55"/><rect width="30" height="15" fill="#F4B7A3" opacity=".55"/></pattern>
+<pattern id="a5sock" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(0)"><rect width="12" height="12" fill="#FFF3DF"/><rect y="0" width="12" height="6" fill="#4F8FB8"/></pattern>
+<clipPath id="a5win"><path d="M0 120 V60 a60 60 0 0 1 120 0 V120 Z"/></clipPath>
+</defs>
+<rect width="358" height="500" fill="url(#a5w)"/><rect width="358" height="500" fill="url(#a5dots)"/><g class="sway" style="transform-origin:50% 0"><path d="M-4 16 Q179 58 362 16" stroke="#B88A66" stroke-width="2.500" fill="none"/><path d="M0 19 H28 L14 53Z" fill="#F2A38A"/><path d="M41 25 H69 L55 59Z" fill="#FFC54D"/><path d="M82 30 H110 L96 64Z" fill="#CBB8EA"/><path d="M124 33 H152 L138 67Z" fill="#FFF6E9"/><path d="M165 34 H193 L179 68Z" fill="#F2A38A"/><path d="M206 33 H234 L220 67Z" fill="#FFC54D"/><path d="M248 30 H276 L262 64Z" fill="#CBB8EA"/><path d="M289 25 H317 L303 59Z" fill="#FFF6E9"/><path d="M330 19 H358 L344 53Z" fill="#F2A38A"/></g><g transform="translate(0 100)">
+
+<!-- wall deco -->
+<g transform="translate(24 38)"><rect width="74" height="58" rx="8" fill="#FFF6E9"/><rect x="7" y="7" width="60" height="44" rx="4" fill="#CBB8EA"/><path d="M40 14 a15 15 0 1 0 14 22 a12 12 0 0 1 -14 -22Z" fill="#FFE08A"/><circle cx="20" cy="38" r="2.200" fill="#fff"/><circle cx="26" cy="20" r="1.800" fill="#fff"/></g>
+<path d="M18 112 V150 M52 112 V176 M92 112 V138" stroke="#B88A66" stroke-width="2"/><g class="tw tb" style="animation-delay:0s" transform="translate(30 150) scale(1)"><path d="M0 -9 L2.600 -2.600 L9 0 L2.600 2.600 L0 9 L-2.600 2.600 L-9 0 L-2.600 -2.600Z" fill="#FFD66B"/></g><g class="tw tb" style="animation-delay:-1s" transform="translate(62 176) scale(0.8)"><path d="M0 -9 L2.600 -2.600 L9 0 L2.600 2.600 L0 9 L-2.600 2.600 L-9 0 L-2.600 -2.600Z" fill="#FFD66B"/></g><g class="tw tb" style="animation-delay:-2s" transform="translate(96 138) scale(0.7)"><path d="M0 -9 L2.600 -2.600 L9 0 L2.600 2.600 L0 9 L-2.600 2.600 L-9 0 L-2.600 -2.600Z" fill="#FFD66B"/></g>
+<g transform="translate(214 30)">
+<path d="M0 120 V60 a60 60 0 0 1 120 0 V120 Z" fill="url(#a5sky)"/>
+<g clip-path="url(#a5win)"><g transform="translate(70 46)"><g class="spin tb"><rect x="-3" y="-44" width="6" height="14" rx="3" fill="#FFC54D" transform="rotate(0)"/><rect x="-3" y="-44" width="6" height="14" rx="3" fill="#FFC54D" transform="rotate(45)"/><rect x="-3" y="-44" width="6" height="14" rx="3" fill="#FFC54D" transform="rotate(90)"/><rect x="-3" y="-44" width="6" height="14" rx="3" fill="#FFC54D" transform="rotate(135)"/><rect x="-3" y="-44" width="6" height="14" rx="3" fill="#FFC54D" transform="rotate(180)"/><rect x="-3" y="-44" width="6" height="14" rx="3" fill="#FFC54D" transform="rotate(225)"/><rect x="-3" y="-44" width="6" height="14" rx="3" fill="#FFC54D" transform="rotate(270)"/><rect x="-3" y="-44" width="6" height="14" rx="3" fill="#FFC54D" transform="rotate(315)"/></g><circle r="24" fill="url(#a5sun)"/></g><g transform="translate(70 46)"><circle cx="-8" cy="-3" r="2.600" fill="#7A4A1F"/><circle cx="8" cy="-3" r="2.600" fill="#7A4A1F"/><path d="M-8 7 Q0 14 8 7" stroke="#7A4A1F" stroke-width="2.600" fill="none" stroke-linecap="round"/><circle cx="-14" cy="4" r="4" fill="#FF9B73" opacity=".6"/><circle cx="14" cy="4" r="4" fill="#FF9B73" opacity=".6"/></g><g fill="#fff" opacity=".95"><ellipse cx="30" cy="84" rx="26" ry="10"/><circle cx="22" cy="78" r="10"/><circle cx="38" cy="76" r="12"/></g><path d="M0 120 Q30 100 60 112 T120 104 V120Z" fill="#BFE3B4"/></g>
+<path d="M0 120 V60 a60 60 0 0 1 120 0 V120 Z" fill="none" stroke="#FFF6E9" stroke-width="9"/>
+<path d="M60 0 V120 M0 66 H120" stroke="#FFF6E9" stroke-width="5"/>
+<rect x="-10" y="118" width="140" height="12" rx="6" fill="#FFF6E9"/>
+<path d="M-26 8 Q-4 30 -20 130 H-24 Q-38 60 -26 8Z" fill="#EE8F72"/><path d="M-26 8 Q4 -4 22 40 Q8 80 6 124 L-20 124 Q-4 40 -26 8Z" fill="#F2A38A"/>
+<path d="M146 8 Q124 30 140 130 H144 Q158 60 146 8Z" fill="#EE8F72"/><path d="M146 8 Q116 -4 98 40 Q112 80 114 124 L140 124 Q124 40 146 8Z" fill="#F2A38A"/>
+</g>
+<polygon points="214,160 334,160 250,330 60,330" fill="#FFF1B8" opacity="0.2"/>
+<g fill="#FFF8D6"><circle class="tw" cx="190" cy="236" r="2.4"/><circle class="tw" cx="240" cy="262" r="2"/><circle class="tw" cx="120" cy="290" r="2.2"/><circle class="tw" cx="290" cy="230" r="2"/></g>
+<!-- bear -->
+<g class="bob" style="transform-box:fill-box;transform-origin:50% 100%"><clipPath id="a5sc"><path d="M94 268 Q90 382 112 382 H208 Q230 382 226 268 Q160 252 94 268Z"/></clipPath>
+<path d="M94 268 Q90 382 112 382 H208 Q230 382 226 268 Q160 252 94 268Z" fill="#D9764A"/>
+<g clip-path="url(#a5sc)" fill="#FFF0D6"><rect x="80" y="302" width="160" height="9"/><rect x="80" y="328" width="160" height="9"/><rect x="80" y="354" width="160" height="9"/></g><g transform="translate(160 202)"><g>
+<circle cx="-47" cy="-44" r="22" fill="#B97A4A"/><circle cx="-47" cy="-44" r="12" fill="#E39A7A"/>
+<circle cx="47" cy="-44" r="22" fill="#B97A4A"/><circle cx="47" cy="-44" r="12" fill="#E39A7A"/>
+<circle r="60" fill="#B97A4A"/>
+<ellipse cy="17" rx="29" ry="22" fill="#EBC9A4"/>
+<circle cx="-24" cy="-8" r="6.500" fill="#3B2518"/><circle cx="24" cy="-8" r="6.500" fill="#3B2518"/><circle cx="-22" cy="-10.500" r="2.200" fill="#fff"/><circle cx="26" cy="-10.500" r="2.200" fill="#fff"/>
+<ellipse cy="5" rx="10.500" ry="7.500" fill="#4A2E22"/><ellipse cx="-3" cy="3" rx="3" ry="1.800" fill="#fff" opacity=".35"/>
+<path d="M0 13 V19" stroke="#3B2518" stroke-width="3.500" stroke-linecap="round"/><path d="M-12 20 Q-6 30 0 19 Q6 30 12 20" fill="none" stroke="#3B2518" stroke-width="3.500" stroke-linecap="round" stroke-linejoin="round"/>
+<ellipse cx="-42" cy="12" rx="10" ry="6.500" fill="#F2917A" opacity="0.7"/><ellipse cx="42" cy="12" rx="10" ry="6.500" fill="#F2917A" opacity="0.7"/>
+</g></g><ellipse cx="160" cy="270" rx="48" ry="16" fill="#BF5E34"/><ellipse cx="160" cy="267" rx="40" ry="10" fill="#E8935F"/></g>
+<!-- headboard + bed -->
+<rect x="-6" y="238" width="40" height="170" rx="16" fill="#C98657"/><rect x="2" y="246" width="26" height="150" rx="10" fill="#D99A6A"/>
+<rect x="20" y="318" width="360" height="100" rx="20" fill="#7FB8C9"/>
+<rect x="20" y="318" width="360" height="100" rx="20" fill="none" stroke="#fff" stroke-width="3" stroke-dasharray="2 9" stroke-linecap="round" opacity=".6" transform="translate(0 0)"/>
+<g transform="translate(46 352)"><path d="M0 -8 L2.400 -2.400 L8 0 L2.400 2.400 L0 8 L-2.400 2.400 L-8 0 L-2.400 -2.400Z" fill="#fff" opacity=".7"/></g><g transform="translate(46 384)"><path d="M0 -8 L2.400 -2.400 L8 0 L2.400 2.400 L0 8 L-2.400 2.400 L-8 0 L-2.400 -2.400Z" fill="#fff" opacity=".7"/></g><g transform="translate(98 352)"><path d="M0 -8 L2.400 -2.400 L8 0 L2.400 2.400 L0 8 L-2.400 2.400 L-8 0 L-2.400 -2.400Z" fill="#fff" opacity=".7"/></g><g transform="translate(98 384)"><path d="M0 -8 L2.400 -2.400 L8 0 L2.400 2.400 L0 8 L-2.400 2.400 L-8 0 L-2.400 -2.400Z" fill="#fff" opacity=".7"/></g><g transform="translate(150 352)"><path d="M0 -8 L2.400 -2.400 L8 0 L2.400 2.400 L0 8 L-2.400 2.400 L-8 0 L-2.400 -2.400Z" fill="#fff" opacity=".7"/></g><g transform="translate(150 384)"><path d="M0 -8 L2.400 -2.400 L8 0 L2.400 2.400 L0 8 L-2.400 2.400 L-8 0 L-2.400 -2.400Z" fill="#fff" opacity=".7"/></g><g transform="translate(202 352)"><path d="M0 -8 L2.400 -2.400 L8 0 L2.400 2.400 L0 8 L-2.400 2.400 L-8 0 L-2.400 -2.400Z" fill="#fff" opacity=".7"/></g><g transform="translate(202 384)"><path d="M0 -8 L2.400 -2.400 L8 0 L2.400 2.400 L0 8 L-2.400 2.400 L-8 0 L-2.400 -2.400Z" fill="#fff" opacity=".7"/></g><g transform="translate(254 352)"><path d="M0 -8 L2.400 -2.400 L8 0 L2.400 2.400 L0 8 L-2.400 2.400 L-8 0 L-2.400 -2.400Z" fill="#fff" opacity=".7"/></g><g transform="translate(254 384)"><path d="M0 -8 L2.400 -2.400 L8 0 L2.400 2.400 L0 8 L-2.400 2.400 L-8 0 L-2.400 -2.400Z" fill="#fff" opacity=".7"/></g><g transform="translate(306 352)"><path d="M0 -8 L2.400 -2.400 L8 0 L2.400 2.400 L0 8 L-2.400 2.400 L-8 0 L-2.400 -2.400Z" fill="#fff" opacity=".7"/></g><g transform="translate(306 384)"><path d="M0 -8 L2.400 -2.400 L8 0 L2.400 2.400 L0 8 L-2.400 2.400 L-8 0 L-2.400 -2.400Z" fill="#fff" opacity=".7"/></g><g transform="translate(358 352)"><path d="M0 -8 L2.400 -2.400 L8 0 L2.400 2.400 L0 8 L-2.400 2.400 L-8 0 L-2.400 -2.400Z" fill="#fff" opacity=".7"/></g><g transform="translate(358 384)"><path d="M0 -8 L2.400 -2.400 L8 0 L2.400 2.400 L0 8 L-2.400 2.400 L-8 0 L-2.400 -2.400Z" fill="#fff" opacity=".7"/></g>
+<!-- turned-down sheet -->
+<path d="M20 318 Q180 306 360 318 L360 344 Q180 332 20 344Z" fill="#FFF6E9"/><path d="M20 344 Q180 332 360 344" stroke="#E8D6BE" stroke-width="3" fill="none"/>
+<!-- pillow -->
+<g transform="translate(20 276)"><ellipse cx="42" cy="44" rx="50" ry="8" fill="#000" opacity=".08"/><rect width="84" height="44" rx="20" fill="#fff"/><rect x="6" y="5" width="72" height="16" rx="8" fill="#F4EAF9"/><path d="M42 32 c-6 -6 -14 0 -8 7 l8 6 l8 -6 c6 -7 -2 -13 -8 -7Z" fill="#EE8F72" opacity=".85"/></g>
+<!-- lifted corner pulled by right paw -->
+<g class="bob"><path d="M236 326 Q268 296 316 306 L300 346 Q268 340 236 346Z" fill="#8CC6D6"/><path d="M236 326 Q268 296 316 306 L304 326 Q270 322 236 336Z" fill="#FFF6E9"/></g>
+<!-- arms + paws gripping duvet -->
+<path d="M98 294 Q80 290 70 292" stroke="#D9764A" stroke-width="40" stroke-linecap="round" fill="none"/><circle cx="62" cy="294" r="17" fill="#B97A4A"/><circle cx="57" cy="290" r="3.500" fill="#94603A" opacity=".35"/>
+<path d="M222 292 Q254 302 248 322" stroke="#D9764A" stroke-width="40" stroke-linecap="round" fill="none"/><circle cx="246" cy="328" r="17" fill="#B97A4A"/><circle cx="241" cy="324" r="3.500" fill="#94603A" opacity=".35"/>
+<rect x="14" y="380" width="350" height="24" fill="#C98657"/><rect x="14" y="380" width="350" height="6" fill="#B8714A"/>
+
+</g></svg>
