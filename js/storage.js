@@ -8,6 +8,7 @@ import {
   DEFAULT_ORDER,
   DEFAULT_TARGET_TIME,
   DEFAULT_TOTAL_MIN,
+  JACKET_FIXED_MIN,
   MAX_STEP_MIN,
   MAX_TOTAL_MIN,
   MIN_STEP_MIN,
@@ -18,7 +19,7 @@ import {
 } from './timer.js';
 
 export const STORAGE_KEY = 'poranny-stoper:settings';
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 /**
  * Default order shipped in schema 1. `dressing` is the legacy id of `dress`
@@ -34,6 +35,14 @@ export const LEGACY_STEP_IDS = ['breakfast', 'teeth', 'dress', 'jacket'];
 export const SCHEMA2_DEFAULT_ORDER = ['dress', 'breakfast', 'teeth', 'jacket'];
 const ORDER_MIGRATION_VERSION = 2;
 const TIDY_MIGRATION_VERSION = 3;
+const JACKET_MIGRATION_VERSION = 4;
+
+/**
+ * Factory minutes shipped in schema 3 (jacket was 5). Schema 4 shortens jacket
+ * to 4 only when the parent never edited durations and the save still matches
+ * this set exactly.
+ */
+export const SCHEMA3_DEFAULT_MINUTES = { dress: 6, breakfast: 8, teeth: 3, tidy: 8, jacket: 5 };
 
 /**
  * @typedef {Object} Settings
@@ -96,6 +105,8 @@ export function insertTidyBeforeLast(order) {
  * Schema 2 (and anything older) then gains the `tidy` step in front of the
  * last step. Custom orders, durations, mode and target time are kept; `tidy`
  * gets its default duration when the save has none.
+ * Schema 3's untouched factory minutes (jacket 5, manual false) become jacket 4.
+ * A parent who edited a duration, or who picked a different total, is left alone.
  * @returns {Settings}
  */
 export function sanitizeSettings(raw) {
@@ -120,6 +131,11 @@ export function sanitizeSettings(raw) {
   for (const id of DEFAULT_ORDER) {
     const v = src[id] != null ? src[id] : (id === 'dress' ? src.dressing : undefined);
     minutes[id] = isInt(v) && v >= MIN_STEP_MIN && v <= MAX_STEP_MIN ? v : def.minutes[id];
+  }
+  const untouchedFactory = raw.manual !== true
+    && DEFAULT_ORDER.every((id) => minutes[id] === SCHEMA3_DEFAULT_MINUTES[id]);
+  if (storedVersion < JACKET_MIGRATION_VERSION && untouchedFactory) {
+    minutes.jacket = JACKET_FIXED_MIN;
   }
 
   const mode = raw.mode === 'target' || raw.mode === 'total' ? raw.mode : def.mode;
