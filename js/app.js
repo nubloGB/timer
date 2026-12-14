@@ -3,7 +3,7 @@
 
 import * as T from './timer.js';
 import * as A from './art.js';
-import { STORAGE_KEY, defaultSettings, getBrowserStorage, loadSettings, sanitizeSettings, saveSettings } from './storage.js';
+import { STORAGE_KEY, clearRun, defaultSettings, getBrowserStorage, loadRun, loadSettings, sanitizeSettings, saveRun, saveSettings, settleLeaveTime } from './storage.js';
 
 const $ = (id) => document.getElementById(id);
 const el = {
@@ -13,9 +13,9 @@ const el = {
   title: $('stepTitle'), bank: $('bankPill'), bankText: $('bankText'), bankStar: $('bankStar'),
   clock: $('clock'), bar: $('bar'), barFill: $('barFill'), barSun: $('barSun'),
   back: $('btnBack'), pause: $('btnPause'), go: $('btnGo'),
-  rewardTiles: $('rewardTiles'), rewardPlay: $('rewardPlay'),
+  prepTime: $('prepTime'), rewardPlay: $('rewardPlay'), rewardPause: $('btnRewardPause'),
   again: $('btnAgain'), cont: $('btnContinue'), byeAgain: $('btnByeAgain'),
-  finalPlay: $('finalPlay'), finalTiles: $('finalTiles'),
+  finalTiles: $('finalTiles'),
   overlay: $('overlay'), scrim: $('scrim'), sheet: $('sheet'), close: $('btnClose'),
   tabTarget: $('tabTarget'), tabTotal: $('tabTotal'), targetBlock: $('targetBlock'),
   targetTime: $('targetTime'), targetMinus: $('targetMinus'), targetPlus: $('targetPlus'),
@@ -28,14 +28,18 @@ let settings = bootSettings();
 
 /** Load settings and, when an older save is migrated, write the new schema back. */
 function bootSettings() {
-  if (!storage) return defaultSettings();
   let raw = null;
-  try { raw = storage.getItem(STORAGE_KEY); } catch { raw = null; }
-  const next = raw == null ? defaultSettings() : loadSettings(storage);
-  if (raw != null && raw !== JSON.stringify(sanitizeSettings(next))) saveSettings(storage, next);
+  if (storage) {
+    try { raw = storage.getItem(STORAGE_KEY); } catch { raw = null; }
+  }
+  const loaded = !storage || raw == null ? defaultSettings() : loadSettings(storage);
+  const next = settleLeaveTime(loaded, new Date());
+  if (storage && raw != null && raw !== JSON.stringify(sanitizeSettings(next))) saveSettings(storage, next);
   return next;
 }
 let session = null;
+let rewardClock = null;
+let persistKey = '';
 let lastCompleteAt = 0;
 const COMPLETE_GUARD_MS = 400; // ignore accidental double taps from small fingers
 
@@ -47,10 +51,14 @@ el.close.innerHTML = A.icon('close', 24);
 el.targetMinus.innerHTML = `${A.icon('minus', 18)}5`;
 el.targetPlus.innerHTML = `${A.icon('plus', 18)}5`;
 el.apply.innerHTML = `${A.icon('check', 24, 3.4)}Zastosuj i start`;
-el.again.innerHTML = `${A.icon('again', 20, 2.6)}Od nowa`;
+el.again.innerHTML = A.icon('again', 22, 2.6);
 el.byeAgain.innerHTML = `${A.icon('again', 20, 2.6)}Od nowa`;
 el.barSun.innerHTML = A.sunMarker(44);
 el.bankStar.innerHTML = A.icon('star', 16);
+el.prepIcon = $('prepIcon');
+el.playIcon = $('playIcon');
+el.prepIcon.innerHTML = A.bearIcon('tidy', 'gotowe');
+el.playIcon.innerHTML = A.bearIcon('play', 'zabawa');
 
 // Scenes: one stacked layer per illustration + the reward, cross-faded via .on.
 // `tidy` is one step but three scenes (tidy_bed / tidy_hair / tidy_backpack).
@@ -135,8 +143,39 @@ async function syncWakeLock() {
 function newSession(running) {
   const { minutes } = T.resolveMinutes(settings, new Date());
   session = T.createSession({ order: settings.order, minutes }, Date.now(), { running });
+  rewardClock = null;
   lastCompleteAt = 0;
   readyMinuteKey = minuteKey();
+  if (storage) clearRun(storage);
+  persistKey = '';
+}
+
+function persistRun() {
+  if (!storage) return;
+  const payload = session && session.status === 'reward' && rewardClock
+    ? JSON.stringify({ session, reward: rewardClock }) : '';
+  if (payload === persistKey) return;
+  persistKey = payload;
+  if (payload) saveRun(storage, { session, reward: rewardClock });
+  else clearRun(storage);
+}
+
+function bootSession() {
+  const saved = storage ? loadRun(storage) : null;
+  if (saved) {
+    session = saved.session;
+    rewardClock = saved.reward;
+    persistKey = JSON.stringify({ session, reward: rewardClock });
+    const now = Date.now();
+    if (T.rewardExpired(rewardClock, now)) {
+      session = T.continueFromReward(session, rewardClock.until ?? now);
+      rewardClock = null;
+    }
+    lastCompleteAt = 0;
+    readyMinuteKey = minuteKey();
+    return;
+  }
+  newSession(false);
 }
 let readyMinuteKey = '';
 const minuteKey = () => { const d = new Date(); return `${d.getHours()}:${d.getMinutes()}`; };
@@ -154,12 +193,22 @@ function complete() {
 function startLastStep() {
   if (!session || session.status !== 'reward') return;
   session = T.continueFromReward(session, Date.now());
+  rewardClock = null;
   chime(STEP_CHIME);
   render();
   requestAnimationFrame(() => el.go.focus({ preventScroll: true }));
 }
 
+function toggleRewardPause() {
+  if (!rewardClock || session.status !== 'reward') return;
+  rewardClock = T.toggleRewardClock(rewardClock, Date.now());
+  chime([392]);
+  render();
+}
+
 function restart() {
+  settings = settleLeaveTime(settings, new Date());
+  if (storage) saveSettings(storage, settings);
   newSession(false);
   render();
   el.pause.focus({ preventScroll: true });
@@ -243,15 +292,19 @@ function renderStations(d) {
   once('order', session.order.join(), () => { buildStations(session.order); cache.stationKeys = ''; });
   d.stations.forEach((st, i) => {
     const b = stationEls[i];
-    const key = `${st.id}|${st.state}|${st.action}`;
+    const took = st.state === 'done' && st.elapsedSeconds != null ? T.formatShort(st.elapsedSeconds) : '';
+    const tone = took ? (st.under ? 'under' : 'over') : '';
+    const key = `${st.id}|${st.state}|${st.action}|${took}|${tone}`;
     if (b.dataset.key === key) return;
     b.dataset.key = key;
     b.className = `st ${st.state}`;
     const mark = st.state === 'done'
       ? `<span class="chk">${A.icon('check', 12, 3.2)}</span>`
       : '';
-    const stateWord = st.state === 'done' ? 'zrobione' : st.state === 'active' ? 'teraz' : 'następny';
-    b.innerHTML = `<span class="face">${A.bearIcon(st.id, `s${i}`)}${mark}</span><span class="lb">${st.def.short}</span>`;
+    const stateWord = st.state === 'done' && took
+      ? `zrobione w ${spokenShort(st.elapsedSeconds)}`
+      : st.state === 'active' ? 'teraz' : 'następny';
+    b.innerHTML = `<span class="slot"><span class="face">${A.bearIcon(st.id, `s${i}`)}${mark}</span></span><span class="meta"><span class="lb">${st.def.short}</span><span class="took${tone ? ` ${tone}` : ''}">${took}</span></span>`;
     b.setAttribute('aria-label', `${st.def.name} – ${stateWord}`);
     b.setAttribute('aria-disabled', st.action === 'none' ? 'true' : 'false');
     if (st.state === 'active') b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
@@ -290,13 +343,6 @@ function tilesHtml(d, prefix) {
   }).join('');
 }
 
-function playHtml(seconds, prefix, stacked) {
-  const num = `<div class="num"><sup>+</sup>${T.formatShort(seconds)}</div>`;
-  const cap = `<div class="cap">na zabawę</div>`;
-  const text = stacked ? `<div>${num}${cap}</div>` : `${num}${cap}`;
-  return `<span class="ic">${A.bearIcon('play', prefix)}</span>${text}`;
-}
-
 function renderGo(d) {
   once('go', d.isLast ? 'last' : 'step', () => {
     if (d.isLast) {
@@ -319,31 +365,48 @@ function renderPause(d) {
   });
 }
 
-function renderReward(d) {
+function renderReward(d, now) {
   const last = d.lastDef;
   const budget = d.leavingSeconds;
-  const key = `${session.order.join()}|${d.playSeconds}|${budget}|${d.completed.map((s) => `${s.id}:${s.elapsed}:${s.under}`).join()}`;
+  const left = T.rewardPlayLeft(rewardClock, now);
+  const play = T.formatShort(left);
+  setText(el.prepTime, T.formatShort(d.totalElapsed));
+  setText(el.rewardPlay, play);
+  el.prepTime.setAttribute('aria-label', `Gotowe: ${spokenLong(d.totalElapsed)}`);
+  el.rewardPlay.setAttribute('aria-label', `Zabawa: ${spokenLong(left)}`);
+  const paused = !!(rewardClock && rewardClock.paused);
+  once('rewardPause', paused ? 'paused' : 'running', () => {
+    el.rewardPause.innerHTML = paused ? A.icon('play', 26) : A.icon('pause', 26, 3.2);
+    el.rewardPause.setAttribute('aria-label', paused ? 'Wznów' : 'Pauza');
+  });
+  const key = `${session.order.join()}|${budget}|${last.id}`;
   once('reward', key, () => {
-    el.rewardTiles.innerHTML = tilesHtml(d, 'r');
-    el.rewardPlay.innerHTML = playHtml(d.playSeconds, 'rp', false);
-    el.rewardPlay.setAttribute('aria-label', `Czas na zabawę: ${spokenLong(d.playSeconds)}`);
-    el.cont.innerHTML = `<span class="ico">${A.bearIcon(last.id, 'cta')}</span><span class="nm">${last.name}</span><span class="tm">${T.formatShort(budget)}</span>${A.icon('fwd', 28, 3)}`;
+    el.cont.innerHTML = `<span class="ico">${A.bearIcon(last.id, 'cta')}</span><span class="tm">${T.formatShort(budget)}</span>${A.icon('fwd', 28, 3)}`;
     el.cont.setAttribute('aria-label', `${last.name}, ${spokenLong(budget)}`);
   });
 }
 
 function renderFinal(d) {
-  const key = `${session.order.join()}|${d.playSeconds}|${d.completed.map((s) => `${s.id}:${s.elapsed}:${s.under}`).join('|')}`;
+  const key = `${session.order.join()}|${d.completed.map((s) => `${s.id}:${s.elapsed}:${s.under}`).join('|')}`;
   once('final', key, () => {
     el.finalTiles.innerHTML = tilesHtml(d, 'f');
-    el.finalPlay.innerHTML = playHtml(d.playSeconds, 'fp', true);
-    el.finalPlay.setAttribute('aria-label', `Czas na zabawę: ${spokenLong(d.playSeconds)}`);
   });
 }
 
 let lastView = '';
 function render() {
   const now = Date.now();
+  if (session.status === 'reward' && !rewardClock) rewardClock = T.startRewardClock(session, now);
+  let startedJacket = false;
+  if (session.status === 'reward' && rewardClock && T.rewardExpired(rewardClock, now)) {
+    const startedAt = rewardClock.until ?? now;
+    session = T.continueFromReward(session, startedAt);
+    rewardClock = null;
+    startedJacket = true;
+    chime(STEP_CHIME);
+  }
+  if (session.status !== 'reward') rewardClock = null;
+  persistRun();
   const date = new Date(now);
   const day = T.dayName(date);
   const hm = T.formatWallClock(date);
@@ -363,9 +426,10 @@ function render() {
     node.classList.toggle('on', on);
     node.setAttribute('aria-hidden', on ? 'false' : 'true');
   }
+  if (startedJacket) requestAnimationFrame(() => el.go.focus({ preventScroll: true }));
   if (d.reward) {
-    renderReward(d);
-    document.title = 'Brawo! · Poranny stoper';
+    renderReward(d, now);
+    document.title = 'Gratuluję! · Poranny stoper';
     return;
   }
   if (d.done) {
@@ -409,6 +473,13 @@ function inProgress() {
 }
 
 function openSettings() {
+  if (!inProgress()) {
+    const settled = settleLeaveTime(settings, new Date());
+    if (settled.targetTime !== settings.targetTime || settled.targetDay !== settings.targetDay || settled.targetOverride !== settings.targetOverride) {
+      settings = settled;
+      if (storage) saveSettings(storage, settings);
+    }
+  }
   returnFocus = document.activeElement;
   const progress = inProgress();
   const minutes = {};
@@ -537,8 +608,13 @@ el.scrim.addEventListener('click', () => closeSettings(false));
 el.apply.addEventListener('click', applySettings);
 el.tabTarget.addEventListener('click', () => setMode('target'));
 el.tabTotal.addEventListener('click', () => setMode('total'));
-el.targetMinus.addEventListener('click', () => { draft = T.applyTarget(draft, T.shiftTime(draft.targetTime, -5), nowSec()); renderSheet(); });
-el.targetPlus.addEventListener('click', () => { draft = T.applyTarget(draft, T.shiftTime(draft.targetTime, 5), nowSec()); renderSheet(); });
+function nudgeTarget(delta) {
+  draft = T.applyTarget(draft, T.shiftTime(draft.targetTime, delta), nowSec());
+  draft = { ...draft, targetOverride: true, targetDay: T.localDateKey(new Date()) };
+  renderSheet();
+}
+el.targetMinus.addEventListener('click', () => nudgeTarget(-5));
+el.targetPlus.addEventListener('click', () => nudgeTarget(5));
 el.quick.addEventListener('click', (e) => {
   const b = e.target.closest('[data-total]');
   if (!b || b.disabled) return;
@@ -581,12 +657,13 @@ el.go.addEventListener('click', complete);
 el.back.addEventListener('click', goBack);
 el.pause.addEventListener('click', togglePause);
 el.cont.addEventListener('click', startLastStep);
+el.rewardPause.addEventListener('click', toggleRewardPause);
 el.again.addEventListener('click', restart);
 el.byeAgain.addEventListener('click', restart);
 
 // -------------------------------------------------------------------- start --
 
-newSession(false);
+bootSession();
 render();
 fitScenes();
 
@@ -600,7 +677,15 @@ scheduleMinute();
 
 setInterval(() => {
   // Waiting on the very first step in "Do godziny" mode: keep the split fresh.
-  if (el.overlay.hidden && T.isReady(session) && settings.mode === 'target' && !settings.manual && readyMinuteKey !== minuteKey()) newSession(false);
+  if (el.overlay.hidden && T.isReady(session)) {
+    const settled = settleLeaveTime(settings, new Date());
+    const leaveChanged = settled.targetTime !== settings.targetTime || settled.targetDay !== settings.targetDay || settled.targetOverride !== settings.targetOverride;
+    if (leaveChanged) {
+      settings = settled;
+      if (storage) saveSettings(storage, settings);
+    }
+    if ((leaveChanged || readyMinuteKey !== minuteKey()) && settings.mode === 'target' && !settings.manual) newSession(false);
+  }
   render();
   syncWakeLock();
 }, 250);

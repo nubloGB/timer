@@ -545,7 +545,8 @@ function fakeStorage(initial = {}) {
 test('default settings', () => {
   const d = S.defaultSettings();
   assert.equal(d.mode, 'total');
-  assert.equal(d.targetTime, '07:45');
+  assert.equal(d.targetTime, '08:00');
+  assert.equal(d.targetOverride, false);
   assert.equal(d.v, 4);
   assert.equal(d.totalMinutes, 29);
   assert.deepEqual(d.order, T.DEFAULT_ORDER);
@@ -590,7 +591,7 @@ test('schema validation repairs field by field', () => {
     manual: 'yes',
   });
   assert.equal(s.mode, 'total');
-  assert.equal(s.targetTime, '07:45');
+  assert.equal(s.targetTime, '08:00');
   assert.deepEqual(s.order, T.DEFAULT_ORDER);
   assert.deepEqual(s.minutes, { breakfast: 8, teeth: 3, dress: 6, tidy: 8, jacket: 9 });
   assert.equal(s.manual, false);
@@ -738,7 +739,10 @@ test('completed steps record the time actually taken against their own plan', ()
   const d = T.describe(r.s, r.now);
   assert.equal(d.stations[0].state, 'done');
   assert.equal(d.stations[0].elapsedSeconds, 90);
+  assert.equal(d.stations[0].planned, 600);
+  assert.equal(d.stations[0].under, true);
   assert.equal(d.stations[1].elapsedSeconds, null);
+  assert.equal(d.stations[1].under, false);
   assert.equal(d.completed[0].elapsed, 90);
   assert.equal(d.completed[0].planned, 600);
   assert.equal(d.completed[0].earned, 600 - 90);
@@ -750,6 +754,9 @@ test('completed steps record the time actually taken against their own plan', ()
   assert.equal(d2.completed[1].elapsed, 200);
   assert.equal(d2.completed[1].planned, 180);
   assert.equal(d2.completed[1].under, false);
+  assert.equal(d2.stations[1].state, 'done');
+  assert.equal(d2.stations[1].elapsedSeconds, 200);
+  assert.equal(d2.stations[1].under, false);
   const exact = finishAfter(session([1, 1, 1, 1, 1]), 60, T0);
   assert.equal(T.describe(exact.s, exact.now).completed[0].under, true, 'on time still earns a star');
   assert.equal(d2.playSeconds, 600 - 90);
@@ -864,4 +871,81 @@ test('reward title and wall clock', () => {
   assert.equal(T.formatWallClock(new Date(2026, 11, 11, 7, 20, 40)), '07:20');
   assert.equal(T.formatWallClock(new Date(2026, 11, 11, 0, 5, 59)), '00:05');
   assert.equal(T.formatShort(252), '4:12');
+});
+
+test('weekday leave time is 07:30 on Thursday and 08:00 otherwise', () => {
+  const thu = new Date(2026, 11, 10, 12, 0, 0);
+  const fri = new Date(2026, 11, 11, 7, 20, 0);
+  const mon = new Date(2026, 11, 14, 8, 0, 0);
+  assert.equal(thu.getDay(), 4);
+  assert.equal(fri.getDay(), 5);
+  assert.equal(T.defaultLeaveTime(thu), '07:30');
+  assert.equal(T.defaultLeaveTime(fri), '08:00');
+  assert.equal(T.defaultLeaveTime(mon), '08:00');
+  assert.equal(T.localDateKey(fri), '2026-12-11');
+});
+
+test('a leave-time override lasts for that day only', () => {
+  const thu = new Date(2026, 11, 10, 12);
+  const fri = new Date(2026, 11, 11, 7, 20);
+  const base = S.defaultSettings();
+  assert.equal(S.settleLeaveTime(base, fri).targetTime, '08:00');
+  assert.equal(S.settleLeaveTime(base, fri).targetOverride, false);
+  assert.equal(S.settleLeaveTime(base, thu).targetTime, '07:30');
+  const legacyDefault = S.settleLeaveTime({ ...base, targetTime: '07:45' }, thu);
+  assert.equal(legacyDefault.targetTime, '07:30');
+  assert.equal(legacyDefault.targetOverride, false);
+  const custom = S.settleLeaveTime({ ...base, targetTime: '08:10' }, fri);
+  assert.equal(custom.targetTime, '08:10');
+  assert.equal(custom.targetOverride, true);
+  assert.equal(custom.targetDay, '2026-12-11');
+  const nextDay = S.settleLeaveTime(custom, thu);
+  assert.equal(nextDay.targetTime, '07:30');
+  assert.equal(nextDay.targetOverride, false);
+  const stillToday = S.settleLeaveTime(custom, fri);
+  assert.equal(stillToday.targetTime, '08:10');
+});
+
+test('play-time countdown is wall-clock, pausable, and a zero bank holds for 3s', () => {
+  let s = session([6, 8, 3, 8, 4]);
+  const r = finishAfter(s, 60, T0); // 6:00 plan, 60s used, earn 300s, still on step 2
+  // Jump to the reward by finishing the middle steps with nothing left and the tidy step instantly.
+  let cur = r.s;
+  let now = r.now;
+  while (cur.status === 'active' && !T.isLastIndex(cur)) {
+    now += T.totalSecondsAt(cur) * SEC;
+    cur = T.completeStep(cur, now);
+  }
+  assert.equal(cur.status, 'reward');
+  const clock = T.startRewardClock(cur, now);
+  assert.equal(clock.bank, 300);
+  assert.equal(T.rewardPlayLeft(clock, now), 300);
+  assert.equal(T.rewardPlayLeft(clock, now + 10 * SEC), 290);
+  assert.equal(T.rewardExpired(clock, now + 10 * SEC), false);
+  const paused = T.pauseRewardClock(clock, now + 10 * SEC);
+  assert.equal(T.rewardPlayLeft(paused, now + 80 * SEC), 290);
+  assert.equal(T.rewardExpired(paused, now + 80 * SEC), false);
+  const resumed = T.resumeRewardClock(paused, now + 80 * SEC);
+  assert.equal(T.rewardExpired(resumed, now + 80 * SEC + 290 * SEC), true);
+  assert.equal(T.rewardExpired(resumed, now + 80 * SEC + 289 * SEC), false);
+  const jacket = T.continueFromReward(cur, now);
+  assert.equal(jacket.status, 'active');
+  assert.equal(T.totalSecondsAt(jacket), 4 * 60, 'early start does not carry play time');
+
+  let empty = session([1, 1, 1, 1, 1]);
+  let t = T0;
+  while (empty.status === 'active' && !T.isLastIndex(empty)) {
+    t += 120 * SEC;
+    empty = T.completeStep(empty, t);
+  }
+  assert.equal(empty.status, 'reward');
+  assert.equal(T.bankSeconds(empty), 0);
+  const hold = T.startRewardClock(empty, t);
+  assert.equal(T.rewardPlayLeft(hold, t), 0);
+  assert.equal(T.rewardExpired(hold, t + T.REWARD_HOLD_MS - 1), false);
+  assert.equal(T.rewardExpired(hold, t + T.REWARD_HOLD_MS), true);
+  const held = T.pauseRewardClock(hold, t + 1000);
+  assert.equal(T.rewardExpired(held, t + 10_000), false);
+  const go = T.resumeRewardClock(held, t + 10_000);
+  assert.equal(T.rewardExpired(go, t + 10_000 + (T.REWARD_HOLD_MS - 1000)), true);
 });
